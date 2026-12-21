@@ -1,0 +1,27 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="900" height="430" viewBox="0 0 900 430" role="img" aria-label="wincc-cli session">
+  <defs>
+    <filter id="sh" x="-10%" y="-10%" width="120%" height="130%"><feDropShadow dx="0" dy="10" stdDeviation="14" flood-color="#0B1220" flood-opacity="0.35"/></filter>
+  </defs>
+  <g filter="url(#sh)"><rect x="20" y="16" width="860" height="392" rx="12" fill="#0D1724"/></g>
+  <rect x="20" y="16" width="860" height="36" rx="12" fill="#152335"/><rect x="20" y="40" width="860" height="12" fill="#152335"/>
+  <circle cx="44" cy="34" r="6" fill="#FF6B6B"/><circle cx="64" cy="34" r="6" fill="#F5C451"/><circle cx="84" cy="34" r="6" fill="#2ECC71"/>
+  <text x="450" y="39" text-anchor="middle" font-family="Segoe UI, Arial, sans-serif" font-size="13" fill="#7F95AA">PowerShell — D:\Projects\Plant7</text>
+  <g font-family="Cascadia Code, Consolas, SFMono-Regular, Menlo, monospace" font-size="14">
+    <text x="44" y="84"><tspan fill="#5FE0D6">PS&gt;</tspan><tspan fill="#F2F7FB"> wincc project status</tspan></text>
+    <text x="44" y="106" fill="#9FB3C8">mcp<tspan x="134" fill="#F2F7FB">D:\Projects\Plant7\Plant7.mcp</tspan></text>
+    <text x="44" y="126" fill="#9FB3C8">found_by<tspan x="134" fill="#F2F7FB">open in WinCC Explorer</tspan><tspan x="370">screen</tspan><tspan x="430" fill="#F2F7FB">1920x1080</tspan><tspan x="530">wincc</tspan><tspan x="582" fill="#F2F7FB">V8.1</tspan></text>
+
+    <text x="44" y="162"><tspan fill="#5FE0D6">PS&gt;</tspan><tspan fill="#F2F7FB"> wincc button test</tspan></text>
+    <text x="44" y="184"><tspan fill="#2ECC71">offline click test OK</tspan><tspan fill="#9FB3C8">: 130 clicks in 35 states · 2748 program runs · 20000 random actions</tspan></text>
+
+    <text x="44" y="220"><tspan fill="#5FE0D6">PS&gt;</tspan><tspan fill="#F2F7FB"> wincc button apply</tspan></text>
+    <text x="44" y="242" fill="#5E7489">unchanged<tspan x="134">A-Overview.Pdl</tspan><tspan x="270">(equal to the model since 09:41)</tspan></text>
+    <text x="44" y="262" fill="#9FB3C8">backup<tspan x="134">.wincc\backups\button\Diag-Valves_20261221_094512.Pdl</tspan></text>
+    <text x="44" y="282" fill="#9FB3C8">saved<tspan x="134" fill="#F2F7FB">Diag-Valves.Pdl</tspan><tspan>: 25 objects generated in 17.7 s</tspan></text>
+    <text x="44" y="302"><tspan fill="#2ECC71">verify OK</tspan><tspan fill="#9FB3C8">: 1 picture, 25 objects, 24 dynamic dialogs equal the model</tspan></text>
+
+    <text x="44" y="338"><tspan fill="#5FE0D6">PS&gt;</tspan><tspan fill="#F2F7FB"> wincc button verify</tspan></text>
+    <text x="44" y="360"><tspan fill="#2ECC71">verify OK</tspan><tspan fill="#9FB3C8">: nothing changed, 6 pictures equal the model</tspan><tspan x="790" fill="#F5C451">0.3 s</tspan></text>
+    <rect x="44" y="374" width="9" height="17" fill="#5FE0D6"><animate attributeName="opacity" values="1;0;1" dur="1.2s" repeatCount="indefinite"/></rect>
+  </g>
+</svg>

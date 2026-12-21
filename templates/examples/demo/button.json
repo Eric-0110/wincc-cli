@@ -1,0 +1,36 @@
+{
+  "picture": "A-Overview.Pdl",
+  "tagGroup": "Demo_Btn",
+  "listPrefix": "DM_",
+  "gracsSubdir": "Demo",
+  "animTagPrefix": "A1_A_",
+  "stackAbove": "Img_Background",
+  "motionTag": "A1_Motion",
+  "sim": { "tagPrefix": "A1_S_", "on": 0.35, "hold": 4, "clock": { "name": "Tb_SimClock", "rect": [0, 0, 1, 1] } },
+  "clock": { "name": "Tb_Clock", "rect": [1779, 904, 1, 1] },
+  "text": { "normal": "#434A57", "active": "#FFFFFF", "disabled": "#8A8C92" },
+  "sub":  { "normal": "#8790A1", "active": "#CFE1FD", "disabled": "#B8BCC4" },
+  "groups": [
+    { "id": "Mode", "name": "Mode", "tag": "A1_Mode", "kind": "select", "initial": 1,
+      "native": { "on": { "back": "#197BF3", "text": "#FFFFFF" }, "off": { "back": "#EEF6FD", "text": "#434A57" } },
+      "buttons": [
+        { "key": "ModeManual", "rect": [35, 621, 73, 35] },
+        { "key": "ModeAuto",   "rect": [108, 621, 74, 35] } ] },
+    { "id": "Pump", "name": "Pump", "tag": "A1_Pump", "kind": "pair", "buttons": [
+        { "key": "PumpStart", "list": "Btn_PumpStart", "rect": [31, 693, 106, 88] },
+        { "key": "PumpStop",  "list": "Btn_PumpStop",  "rect": [153, 693, 106, 88] } ] },
+    { "id": "Door", "name": "Door", "tag": "A1_Door", "kind": "pair", "anim": "Door", "buttons": [
+        { "key": "DoorOpen",  "list": "Btn_DoorOpen",  "rect": [307, 617, 135, 82], "program": [["Door", 4]] },
+        { "key": "DoorClose", "list": "Btn_DoorClose", "rect": [450, 617, 135, 82], "program": [["Door", 0]] } ] }
+  ],
+  "model": [
+    { "image": "Base", "png": "assets\\model\\base.png", "rect": [372, 77, 966, 474] },
+    { "anim": "Door", "name": "Door", "list": "Anim_Door", "frames": 5, "start": 0, "rect": [965, 415, 53, 31] }
+  ],
+  "statuses": [
+    { "id": "PumpDot",  "copy": "Ell_PumpDot",  "property": "BackColor", "tag": "A1_Pump", "else": "#C3CBD6", "when": { "PumpStart": "#10AB30" } },
+    { "id": "DoorTxt",  "copy": "Txt_DoorState", "property": "Text", "anim": "Door", "else": "Moving", "when": { "0": "Closed", "4": "Open" } },
+    { "id": "ValveYV1", "picture": "Diag-Valves.Pdl", "copy": "Ell_YV1", "property": "BackColor", "sim": true, "motion": [ { "anim": "Door", "dir": "up" } ], "else": "#C3CBD6", "on": "#10AB30" },
+    { "id": "ValveYV2", "picture": "Diag-Valves.Pdl", "copy": "Ell_YV2", "property": "BackColor", "sim": true, "else": "#C3CBD6", "on": "#10AB30" }
+  ]
+}

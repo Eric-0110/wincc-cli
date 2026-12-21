@@ -1,0 +1,183 @@
+﻿using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using CliAnything.WinCC.Cli;
+using CliAnything.WinCC.Utils;
+
+namespace CliAnything.WinCC.Commands
+{
+    public static class ProjectCommands
+    {
+        public static void Register(Registry r)
+        {
+            r.Group("project", "WinCC project: status, open in WinCC Explorer");
+            r.Add(new Command { Group = "project", Name = "status", Summary = "Explorer / activation / Designer / Runtime state, languages, counts (read-only, cheap)", Run = Status });
+            r.Add(new Command { Group = "project", Name = "restart-designer", Mutating = true, Summary = "Close the Graphics Designer (refuses with unsaved pictures); needed after new GraCS folders / graphic lists", Run = RestartDesigner });
+            r.Add(new Command { Group = "project", Name = "close", Options = "timeout=,force", Mutating = true,
+                Summary = "Close WinCC completely like bin\\Reset_WinCC.vbs (CCCleaner -terminate): Runtime, Designer, Explorer; refuses with unsaved pictures", Run = Close });
+            r.Add(new Command { Group = "project", Name = "open", Summary = "Open the project in WinCC Explorer (no Runtime activation) and wait", Options = "timeout=", Run = Open });
+            r.Add(new Command { Group = "project", Name = "init", Options = "screen=,start=,templates,force", Mutating = true,
+                Summary = "Set up <project>\\.wincc\\ for this CLI: project.json (screen size from --screen WxH, --start <picture>, or the running Runtime), configs\\ (--templates: copy the template configs), assets\\, .gitignore, AGENTS.md", Run = Init });
+        }
+
+        static int Init(Args a, Dictionary<string, object> data)
+        {
+            ProjectSettings s = Backend.Settings;
+            data["project"] = s.Mcp; data["found_by"] = s.How; data["data_dir"] = s.DataDir;
+            string json = Path.Combine(s.DataDir, "project.json");
+            bool exists = File.Exists(json);
+            var d = new Dictionary<string, object>(s.Json);
+            // screen size of the start picture: --screen, else --start <picture> (Graphics Designer), else the picture the Runtime shows, else keep / 1920x1080
+            int w = 0, h = 0;
+            if (a.Opt("screen") != null)
+            {
+                var p = a.Opt("screen").ToLowerInvariant().Split('x');
+                if (p.Length != 2 || !int.TryParse(p[0], out w) || !int.TryParse(p[1], out h)) throw new CliException("--screen needs WxH, e.g. 1920x1080");
+                data["screen_from"] = "--screen";
+            }
+            else
+            {
+                string start = a.Opt("start");
+                if (start == null && Backend.Running("PdlRt"))
+                {
+                    try
+                    {
+                        object rt = Activator.CreateInstance(Type.GetTypeFromProgID("CCHMIRuntime.HMIRuntime", true));
+                        start = Convert.ToString(rt.GetType().InvokeMember("BaseScreenName", System.Reflection.BindingFlags.GetProperty, null, rt, null));
+                        data["screen_from"] = "Runtime start picture " + start;
+                    }
+                    catch (Exception) { start = null; }
+                }
+                else if (start != null) data["screen_from"] = "--start " + start;
+                if (!string.IsNullOrEmpty(start))
+                {
+                    if (!start.EndsWith(".pdl", StringComparison.OrdinalIgnoreCase)) start += ".Pdl";
+                    var app = Backend.Designer();
+                    bool here; var doc = Backend.Open(app, start, false, out here);
+                    try { w = Convert.ToInt32(doc.Properties["Width"].value); h = Convert.ToInt32(doc.Properties["Height"].value); }
+                    finally { if (here) doc.Close(); }
+                    d["startPicture"] = start;
+                }
+            }
+            if (w > 0 && h > 0) d["screen"] = new object[] { w, h };
+            else if (!d.ContainsKey("screen")) { d["screen"] = new object[] { 1920, 1080 }; data["screen_from"] = "default (pass --screen WxH or --start <picture> to set it)"; }
+            d["winccVersion"] = Backend.WinccVersion() ?? "";
+            data["screen"] = d["screen"];
+            if (Program.DryRun) { data["would_write"] = json; return 0; }
+            foreach (string sub in new[] { "", "configs", "assets", "backups", "work" }) Directory.CreateDirectory(Path.Combine(s.DataDir, sub));
+            File.WriteAllText(json, Pretty(d), new System.Text.UTF8Encoding(false));
+            string ign = Path.Combine(s.DataDir, ".gitignore");
+            if (!File.Exists(ign)) File.WriteAllText(ign, "# CLI output: backups of pictures and scratch files\r\nbackups/\r\nwork/\r\n", new System.Text.UTF8Encoding(false));
+            string notes = Path.Combine(s.DataDir, "AGENTS.md");
+            if (!File.Exists(notes))
+                File.WriteAllText(notes, "# " + s.Name + " - project notes for cli-anything-wincc\r\n\r\nGeneral use: AGENTS.md in the CLI folder. Here: what is special about this project\r\n(stations, pictures, tag conventions, which configs exist, what was done when).\r\n\r\n- configs\\\\: module configs (button, popup, nav, iofields, graphiclists, ...)\r\n- assets\\\\: images the configs refer to (relative paths in configs are relative to this folder)\r\n", new System.Text.UTF8Encoding(true));
+            var copied = new List<object>();
+            if (a.Flag("templates"))
+            {
+                string tdir = Path.Combine(Program.Root, @"templates\configs");
+                if (!Directory.Exists(tdir)) throw new CliException("no templates in " + tdir);
+                foreach (string t in Directory.GetFiles(tdir, "*.json"))
+                {
+                    string to = Path.Combine(s.ConfigsDir, Path.GetFileName(t));
+                    if (File.Exists(to) && !a.Flag("force")) continue;
+                    File.Copy(t, to, true); copied.Add(Path.GetFileName(t));
+                }
+            }
+            data["templates_copied"] = copied;
+            data["result"] = (exists ? "updated " : "created ") + json;
+            return 0;
+        }
+
+        /// <summary>Small JSON writer with indentation (JavaScriptSerializer writes one line).</summary>
+        static string Pretty(Dictionary<string, object> d)
+        {
+            var ser = new System.Web.Script.Serialization.JavaScriptSerializer();
+            var lines = d.Select(kv => "  " + ser.Serialize(kv.Key) + ": " + ser.Serialize(kv.Value));
+            return "{\r\n" + string.Join(",\r\n", lines) + "\r\n}\r\n";
+        }
+
+        static int Status(Args a, Dictionary<string, object> data)
+        {
+            ProjectSettings s = Backend.Settings;
+            data["mcp"] = s.Mcp;
+            data["found_by"] = s.How;
+            data["data_dir"] = s.DataDir + (Directory.Exists(s.DataDir) ? "" : " (missing: run 'project init')");
+            data["configs"] = Directory.Exists(s.ConfigsDir) ? Directory.GetFiles(s.ConfigsDir, "*.json").Select(f => (object)Path.GetFileName(f)).ToList() : new List<object>();
+            data["screen"] = s.ScreenW + "x" + s.ScreenH;
+            data["wincc"] = (Backend.WinccVersion() ?? "?") + " " + s.WinccBin;
+            try { data["dsn"] = s.Dsn; } catch (CliException ex) { data["dsn"] = "unknown: " + ex.Message; }
+            data["gracs"] = s.GracsDir;
+            var exp = Backend.Explorer();
+            string title = exp == null ? "" : exp.MainWindowTitle;
+            data["explorer_running"] = exp != null;
+            data["explorer_title"] = title;
+            data["project_open"] = exp != null && title.IndexOf(Path.GetFileNameWithoutExtension(s.Mcp), StringComparison.OrdinalIgnoreCase) >= 0;
+            data["activated"] = title.Contains("激活") || title.IndexOf("activated", StringComparison.OrdinalIgnoreCase) >= 0;
+            data["graphics_runtime_running"] = Backend.Running("PdlRt");
+            data["designer_running"] = Backend.Running("Grafexe");
+            data["pictures"] = Directory.Exists(s.GracsDir) ? Directory.GetFiles(s.GracsDir, "*.pdl").Length : 0;
+            try
+            {
+                data["languages"] = Backend.Query("SELECT LANGUAGEID FROM TXTLanguages ORDER BY LANGUAGEORDER").Select(x => x["LANGUAGEID"]).ToList();
+                data["graphic_lists"] = Backend.Query("SELECT COUNT(*) AS n FROM ResourceList")[0]["n"];
+                data["user_tags"] = Backend.Query("SELECT COUNT(*) AS n FROM MCPTVARIABLEDESC WHERE VARIABLENAME NOT LIKE '@%'")[0]["n"];
+                data["database"] = "ok";
+            }
+            catch (Exception ex) { data["database"] = "error: " + ex.Message; }
+            return 0;
+        }
+
+        /// <summary>
+        /// A running Graphics Designer caches GraCS folders and graphic lists: images imported after it started show as broken.
+        /// Automation has no Quit; close the main window, then end the windowless leftover process.
+        /// </summary>
+        static int RestartDesigner(Args a, Dictionary<string, object> data)
+        {
+            var procs = System.Diagnostics.Process.GetProcessesByName("Grafexe");
+            data["was_running"] = procs.Length > 0;
+            if (procs.Length == 0) { data["result"] = "not running (starts on next picture command)"; return 0; }
+            var app = (GRAFEXELib.Application)Activator.CreateInstance(Type.GetTypeFromProgID("Grafexe.Application", true));
+            var open = new List<object>();
+            var dirty = new List<string>();
+            foreach (GRAFEXELib.Document d in app.Documents)
+            {
+                open.Add(d.Name + (d.Modified ? " (unsaved)" : ""));
+                if (d.Modified && !d.Name.EndsWith(".PDT", StringComparison.OrdinalIgnoreCase)) dirty.Add(d.Name);
+                System.Runtime.InteropServices.Marshal.ReleaseComObject(d);
+            }
+            System.Runtime.InteropServices.Marshal.FinalReleaseComObject(app);
+            data["documents"] = open;
+            if (dirty.Count > 0) throw new CliException("unsaved pictures in the Graphics Designer: " + string.Join(", ", dirty) + " (save or close them first)");
+            if (Program.DryRun) { data["result"] = "would close the Graphics Designer"; return 0; }
+            foreach (var p in procs) p.CloseMainWindow();
+            DateTime end = DateTime.Now.AddSeconds(20);
+            while (DateTime.Now < end && System.Diagnostics.Process.GetProcessesByName("Grafexe").Length > 0) System.Threading.Thread.Sleep(1000);
+            var left = System.Diagnostics.Process.GetProcessesByName("Grafexe");
+            foreach (var p in left) { p.Refresh(); if (p.MainWindowHandle == IntPtr.Zero) { p.Kill(); p.WaitForExit(10000); } }
+            data["killed_windowless"] = left.Length;
+            data["result"] = System.Diagnostics.Process.GetProcessesByName("Grafexe").Length == 0 ? "closed (starts again on next picture command)" : "still running";
+            return System.Diagnostics.Process.GetProcessesByName("Grafexe").Length == 0 ? 0 : 1;
+        }
+        static int Close(Args a, Dictionary<string, object> data)
+        {
+            if (Program.DryRun)
+            {
+                List<string> dirty = WinccControl.DesignerUnsaved(15);
+                data["unsaved_pictures"] = dirty == null ? (object)"Designer does not answer" : dirty.Cast<object>().ToList();
+                data["result"] = "would run CCCleaner -terminate";
+                return 0;
+            }
+            RuntimeCommands.EnsureNothingUnsaved(a.Flag("force"));
+            data["closed"] = WinccControl.Terminate(a.Int("timeout", 120)).Cast<object>().ToList();
+            data["result"] = "WinCC closed; reopen with 'project open' (an activated project re-activates by itself)";
+            return 0;
+        }
+        static int Open(Args a, Dictionary<string, object> data)
+        {
+            if (Program.DryRun) { data["would_open"] = Backend.Settings.Mcp; return 0; }
+            data["result"] = Backend.OpenProject(a.Int("timeout", 240));
+            return 0;
+        }
+    }
+}

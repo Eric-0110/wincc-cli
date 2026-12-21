@@ -1,0 +1,5 @@
+{
+  "pictures": ["Start.Pdl", "Overview.Pdl"],
+  "language": 2052,
+  "replace": [ ["最后", "最後"], ["后退", "後退"] ]
+}

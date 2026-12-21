@@ -1,0 +1,91 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1280" height="360" viewBox="0 0 1280 360" role="img" aria-label="wincc-cli">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#07111F"/>
+      <stop offset="0.55" stop-color="#0B1E2E"/>
+      <stop offset="1" stop-color="#0A2F36"/>
+    </linearGradient>
+    <linearGradient id="accent" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0" stop-color="#00C2B8"/>
+      <stop offset="1" stop-color="#3DA9FC"/>
+    </linearGradient>
+    <linearGradient id="panel" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#13283C"/>
+      <stop offset="1" stop-color="#0E1F30"/>
+    </linearGradient>
+    <pattern id="grid" width="32" height="32" patternUnits="userSpaceOnUse">
+      <path d="M32 0H0V32" fill="none" stroke="#1B3348" stroke-width="1"/>
+    </pattern>
+    <radialGradient id="glow" cx="0.78" cy="0.45" r="0.5">
+      <stop offset="0" stop-color="#00C2B8" stop-opacity="0.22"/>
+      <stop offset="1" stop-color="#00C2B8" stop-opacity="0"/>
+    </radialGradient>
+    <filter id="soft" x="-20%" y="-20%" width="140%" height="140%">
+      <feDropShadow dx="0" dy="12" stdDeviation="18" flood-color="#000000" flood-opacity="0.45"/>
+    </filter>
+  </defs>
+
+  <rect width="1280" height="360" fill="url(#bg)"/>
+  <rect width="1280" height="360" fill="url(#grid)" opacity="0.55"/>
+  <rect width="1280" height="360" fill="url(#glow)"/>
+
+  <!-- left: title -->
+  <g font-family="Segoe UI, -apple-system, Helvetica Neue, Arial, Microsoft YaHei, PingFang SC, sans-serif">
+    <rect x="72" y="84" width="56" height="6" rx="3" fill="url(#accent)"/>
+    <text x="70" y="158" font-family="Cascadia Code, Consolas, SFMono-Regular, Menlo, monospace" font-size="64" font-weight="700" fill="#F2F7FB">wincc<tspan fill="#00C2B8">-cli</tspan></text>
+    <text x="72" y="204" font-size="24" fill="#C9D6E2">配置驱动的 Siemens WinCC 命令行</text>
+    <text x="72" y="238" font-size="17" fill="#7F95AA">Generate · verify · test HMI pictures from JSON — for people and AI agents</text>
+    <g font-size="14" font-family="Cascadia Code, Consolas, SFMono-Regular, Menlo, monospace">
+      <rect x="72" y="270" width="92" height="30" rx="15" fill="#0F2E3A" stroke="#1E5560"/>
+      <text x="118" y="290" text-anchor="middle" fill="#5FE0D6">plan</text>
+      <text x="176" y="290" fill="#3E5B72">›</text>
+      <rect x="190" y="270" width="92" height="30" rx="15" fill="#0F2E3A" stroke="#1E5560"/>
+      <text x="236" y="290" text-anchor="middle" fill="#5FE0D6">test</text>
+      <text x="294" y="290" fill="#3E5B72">›</text>
+      <rect x="308" y="270" width="92" height="30" rx="15" fill="#0F2E3A" stroke="#1E5560"/>
+      <text x="354" y="290" text-anchor="middle" fill="#5FE0D6">apply</text>
+      <text x="412" y="290" fill="#3E5B72">›</text>
+      <rect x="426" y="270" width="92" height="30" rx="15" fill="#0F2E3A" stroke="#1E5560"/>
+      <text x="472" y="290" text-anchor="middle" fill="#5FE0D6">verify</text>
+    </g>
+  </g>
+
+  <!-- right: stylised HMI screen -->
+  <g filter="url(#soft)">
+    <rect x="760" y="56" width="452" height="250" rx="14" fill="url(#panel)" stroke="#24425C"/>
+  </g>
+  <rect x="760" y="56" width="452" height="34" rx="14" fill="#16314A"/>
+  <rect x="760" y="76" width="452" height="14" fill="#16314A"/>
+  <circle cx="782" cy="73" r="5" fill="#FF6B6B"/><circle cx="800" cy="73" r="5" fill="#F5C451"/><circle cx="818" cy="73" r="5" fill="#2ECC71"/>
+  <g font-family="Segoe UI, Arial, sans-serif" font-size="12">
+    <rect x="852" y="64" width="64" height="18" rx="9" fill="#00C2B8"/><text x="884" y="77" text-anchor="middle" fill="#04232A" font-weight="600">Plant A</text>
+    <text x="948" y="77" text-anchor="middle" fill="#7F95AA">Plant B</text>
+    <text x="1008" y="77" text-anchor="middle" fill="#7F95AA">Plant C</text>
+  </g>
+  <!-- sidebar -->
+  <rect x="772" y="102" width="44" height="192" rx="8" fill="#10243A"/>
+  <rect x="780" y="112" width="28" height="28" rx="8" fill="#00C2B8" opacity="0.9"/>
+  <rect x="780" y="150" width="28" height="28" rx="8" fill="#1D3A55"/>
+  <rect x="780" y="188" width="28" height="28" rx="8" fill="#1D3A55"/>
+  <!-- tiles -->
+  <g font-family="Segoe UI, Arial, sans-serif">
+    <rect x="828" y="102" width="174" height="88" rx="10" fill="#10243A"/>
+    <text x="842" y="124" font-size="11" fill="#7F95AA">Pump 1 pressure</text>
+    <text x="842" y="160" font-size="30" font-weight="700" fill="#F2F7FB">12.5<tspan font-size="13" fill="#7F95AA" font-weight="400"> MPa</tspan></text>
+    <polyline points="842,178 864,172 886,175 908,166 930,169 952,160 974,163 990,156" fill="none" stroke="#3DA9FC" stroke-width="2"/>
+    <rect x="1012" y="102" width="188" height="88" rx="10" fill="#10243A"/>
+    <text x="1026" y="124" font-size="11" fill="#7F95AA">Valves</text>
+    <g>
+      <circle cx="1032" cy="146" r="5" fill="#2ECC71"/><rect x="1044" y="141" width="56" height="10" rx="5" fill="#1D3A55"/>
+      <circle cx="1116" cy="146" r="5" fill="#C3CBD6"/><rect x="1128" y="141" width="56" height="10" rx="5" fill="#1D3A55"/>
+      <circle cx="1032" cy="168" r="5" fill="#C3CBD6"/><rect x="1044" y="163" width="56" height="10" rx="5" fill="#1D3A55"/>
+      <circle cx="1116" cy="168" r="5" fill="#2ECC71"/><rect x="1128" y="163" width="56" height="10" rx="5" fill="#1D3A55"/>
+    </g>
+    <rect x="828" y="200" width="372" height="94" rx="10" fill="#10243A"/>
+    <rect x="842" y="214" width="104" height="32" rx="8" fill="#197BF3"/><text x="894" y="235" text-anchor="middle" font-size="12" fill="#FFFFFF" font-weight="600">Pump start</text>
+    <rect x="956" y="214" width="104" height="32" rx="8" fill="#1D3A55"/><text x="1008" y="235" text-anchor="middle" font-size="12" fill="#C9D6E2">Pump stop</text>
+    <rect x="1070" y="214" width="116" height="32" rx="8" fill="#1D3A55"/><text x="1128" y="235" text-anchor="middle" font-size="12" fill="#C9D6E2">Diagnosis ›</text>
+    <rect x="842" y="258" width="344" height="22" rx="6" fill="#0C1C2C" stroke="#24425C"/>
+    <text x="852" y="273" font-size="11" font-family="Cascadia Code, Consolas, monospace" fill="#5FE0D6">verify OK · 268 objects · 257 dynamic dialogs · 0.3 s</text>
+  </g>
+</svg>

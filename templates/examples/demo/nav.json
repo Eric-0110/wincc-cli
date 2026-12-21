@@ -1,0 +1,49 @@
+{
+  "framework": "Start.Pdl",
+  "stateTag": "Nav_Page",
+  "tagGroup": "Demo_Nav",
+  "gracsSubdir": "Demo",
+  "listPrefix": "DM_",
+  "tabCount": 2,
+  "emptySuffix": " - page not configured yet",
+  "initial": "S1",
+  "colors": { "l2TextOn": 2892317, "l2TextOff": 7493965, "tabBgOn": 2892317, "tabTextOn": 16777215, "tabBgOff": 16777215, "tabTextOff": 7493965,
+              "empty": 7493965, "background": 16447221, "line": 16777215, "divider": 16777215 },
+  "pictures": { "emptyLevel3": "Frame3-Empty.Pdl", "emptyContent": "Content-Empty.Pdl" },
+  "overlay": { "tag": "Pop_Page", "color": 2824722, "transparency": 50, "dim": [[1, 2]] },
+  "background": { "image": "assets\\nav\\background.png", "rect": [0, 0, 1920, 296] },
+  "layout": {
+    "level2Window": [0, 80, 1920, 1000],
+    "level3Window": [0, 140, 1920, 940],
+    "contentWindow": [140, 140, 1780, 940],
+    "level2Item": { "first": [24, 82], "size": [134, 49], "pitch": 134, "label": [40, 9, 90, 21], "lineTo": 1896, "lineY": 128, "lineH": 3 },
+    "level3Item": { "first": [53, 165], "size": [54, 54], "pitch": 117, "label": [-10, 60, 74, 22], "hit": [-13, -4, 80, 90] },
+    "divider": [136, 155, 3, 878]
+  },
+  "text": {
+    "level2": { "font": "Segoe UI", "size": 15, "alignH": 0, "alignV": 0 },
+    "level3": { "font": "Segoe UI", "size": 16, "alignH": 1, "alignV": 0, "color": 7493965 },
+    "empty":  { "font": "Segoe UI", "size": 20, "alignH": 1, "alignV": 1 }
+  },
+  "stations": [
+    { "id": "S1", "name": "Plant A", "tab": "01", "hit": "Nav_Hit_S1", "frame": "Frame2-PlantA.Pdl", "default": "01", "level2": ["01", "02"] },
+    { "id": "S2", "name": "Plant B", "tab": "02", "hit": "Nav_Hit_S2", "frame": "Frame2-PlantB.Pdl", "default": "01", "level2": ["01", "02"] }
+  ],
+  "level2": [
+    { "id": "01", "name": "Process", "list": "Nav2_Process" },
+    { "id": "02", "name": "Alarms",  "list": "Nav2_Alarms" }
+  ],
+  "level3": [
+    { "id": "P1", "label": "Overview",   "list": "Nav3_Overview" },
+    { "id": "P2", "label": "Parameters", "list": "Nav3_Params" }
+  ],
+  "sidebars": [
+    { "station": "S1", "l2": "01", "frame": "Frame3-PlantA-Process.Pdl", "items": ["P1", "P2"] },
+    { "station": "S2", "l2": "01", "frame": "Frame3-PlantB-Process.Pdl", "items": ["P1"] }
+  ],
+  "pages": [
+    { "station": "S1", "l2": "01", "l3": "P1", "picture": "A-Overview.Pdl" },
+    { "station": "S1", "l2": "01", "l3": "P2", "picture": "A-Parameters.Pdl" },
+    { "station": "S2", "l2": "01", "l3": "P1", "picture": "B-Overview.Pdl" }
+  ]
+}

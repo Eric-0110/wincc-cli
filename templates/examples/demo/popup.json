@@ -1,0 +1,25 @@
+{
+  "tag": "Pop_Page",
+  "tagGroup": "Demo_Nav",
+  "host": "Start.Pdl",
+  "buttonConfig": "configs\\button.json",
+  "navConfig": "configs\\nav.json",
+  "dim": { "color": "#121A2B", "transparency": 50 },
+  "windows": [
+    { "name": "Pop_Diag", "title": "Diagnosis", "rect": [370, 520, 1181, 449], "dim": true, "close": [1113, 3, 54, 54],
+      "pages": [
+        { "code": 1, "label": "Manual", "picture": "Diag-Manual.Pdl", "tab": [28, 62, 80, 47] },
+        { "code": 2, "label": "Valves", "picture": "Diag-Valves.Pdl", "tab": [108, 62, 80, 47] } ] },
+    { "name": "Pop_Alarm", "title": "Alarm", "rect": [1189, 203, 267, 182], "dim": false,
+      "pages": [ { "code": 3, "label": "Door open", "picture": "Alarm-Door.Pdl" } ] }
+  ],
+  "dimPictures": ["A-Overview.Pdl"],
+  "triggers": [
+    { "picture": "A-Overview.Pdl", "name": "Diag", "rect": [1556, 839, 184, 38], "open": 1 },
+    { "picture": "A-Overview.Pdl", "name": "Door", "button": "DoorOpen", "open": 3 }
+  ],
+  "clicks": [
+    { "picture": "Alarm-Door.Pdl", "name": "Ok", "rect": [201, 130, 46, 36], "set": 0 }
+  ],
+  "follow": []
+}

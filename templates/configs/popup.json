@@ -1,0 +1,15 @@
+{
+  "tag": "Pop_Page",
+  "tagGroup": "MyProject_Nav",
+  "host": "Start.Pdl",
+  "dim": { "color": "#121A2B", "transparency": 50 },
+  "windows": [
+    { "name": "Pop_Diag", "title": "Diagnosis", "rect": [370, 623, 1181, 449], "dim": true, "close": [1113, 3, 54, 54],
+      "pages": [
+        { "code": 1, "label": "Manual", "picture": "Diag-Manual.Pdl", "tab": [28, 62, 80, 47] },
+        { "code": 2, "label": "Valves", "picture": "Diag-Valves.Pdl", "tab": [108, 62, 80, 47] } ] }
+  ],
+  "dimPictures": [],
+  "triggers": [ { "picture": "Overview.Pdl", "name": "Diag", "rect": [1556, 839, 184, 38], "open": 1 } ],
+  "clicks": []
+}

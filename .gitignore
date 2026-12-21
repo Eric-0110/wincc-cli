@@ -1,0 +1,20 @@
+# build output
+/bin/
+/obj/
+/dist/
+/figma2pdl/bin/
+*.pdb
+
+# never commit secrets or machine / project data
+secrets/
+*.token
+.env
+/figma2pdl/work/
+/work/
+/work-*/
+/backups/
+.state/
+
+# project data lives in <WinCC project>\.wincc\, not in the CLI folder
+/configs/
+/assets/

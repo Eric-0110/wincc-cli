@@ -1,0 +1,12 @@
+{
+  "sourceRoot": "{data}\\assets\\lists",
+  "gracsSubdir": "MyProject",
+  "listPrefix": "MP_",
+  "stateOrder": ["-0", "-1", "-2"],
+  "excludeFolders": [],
+  "folders": { "GateUp": "Gate up frames" },
+  "fileListRoot": "{data}\\assets",
+  "fileLists": {
+    "Btn_Start": ["buttons\\start-0.png", "buttons\\start-1.png", "buttons\\start-2.png"]
+  }
+}

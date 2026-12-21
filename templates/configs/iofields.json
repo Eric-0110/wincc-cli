@@ -1,0 +1,9 @@
+{
+  "tagGroup": "MyProject_Sim",
+  "framework": "Start.Pdl",
+  "inputFit": "box",
+  "fields": [
+    { "picture": "Overview.Pdl", "text": "Txt_Pressure", "tag": "Pump1_Pressure", "start": 12.5, "format": "999.9", "sim": [0.6, 20], "comment": "output field, simulated: start + 0.6 * sin(t / 20 s)" },
+    { "picture": "Parameters.Pdl", "text": "Txt_SetPoint", "tag": "Par_SetPoint", "start": 100, "format": "99999", "input": true, "comment": "input field" }
+  ]
+}

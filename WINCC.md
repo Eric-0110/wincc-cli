@@ -1,0 +1,182 @@
+﻿# WinCC V8.1 Agent Harness：分析与操作规程（SOP）
+
+本文件对应 CLI-Anything `HARNESS.md` 的 Phase 1–2（后端分析、CLI 设计），记录本工程实测得到的 WinCC V8.1 行为。
+
+## 1. 真实后端（CLI 只调用它们，不自己实现）
+| 层 | 真实接口 | 用途 | 前提 |
+|---|---|---|---|
+| 工程 | WinCC Explorer（`WinCCExplorer.exe <mcp>`），`WinCC.ProjectOrganization.1` → `FindProjectByDSN` | 打开工程、取得 ASO | 工程必须在 Explorer 中打开 |
+| 画面 | Graphics Designer 自动化 `Grafexe.Application`（Interop.GRAFEXELib） | 读写 PDL 对象、属性、事件 VBS、动态 | 32 位 + STA；Explorer 未开时 COM 约 50 s 后报 `CO_E_SERVER_EXEC_FAILURE`，所以 CLI 先检查 Explorer |
+| 配置 | ASO（32 位进程内 COM）：`WinCC.CCTextRDPAso.1` 文本库、`WinCC.CCTransmuterRDPAso.1` 文本/图形列表、`WinCC.CCDmRDPAso.1` 变量 | 创建图形列表、文本、内部变量 | 只能 32 位进程加载 |
+| 配置数据库 | SQL Server `.\WINCC`，库名 = DSN | **只读**核对（计数、查重、回读） | 所有写入都走 ASO，不直接改表 |
+| Figma | figma2pdl（Figma REST → Designer） | 设计稿转 PDL、画面截图 | Figma 令牌已加密保存 |
+
+## 2. 数据模型
+- **PDL**：二进制，无公开格式；对象 = `HMIObject` + `Properties` 集合；组可嵌套；事件（OnClick 等）挂 VBS 动作；属性动态 = 变量直连触发器或周期 VBS。
+- **图形列表**：`ResourceList`（名称，DATATYPE 0 / RESOURCETYPE 1）→ `ResourceListData`（Index 范围、缺省、TEXTID）→ `TXTTable`（各语言图片相对路径）→ `GraCS` 中的 PNG。
+- **变量**：`MCPTVARIABLEDESC`；DM ASO 的 32 字段记录（类型 8 = 32 位浮点，连接 0 = 内部）；变量组 `MCPTVARGROUP`。
+- **文字**：对象文字按语言存（`LDTexts`）；本工程只用 2052 槽位，内容已是繁体。
+
+## 3. GUI 操作 → API
+| GUI 操作 | API | CLI |
+|---|---|---|
+| 文本和图形列表编辑器新建列表 / 条目 | Transmuter ASO `Create`（列表、范围），Text ASO `Create`（路径） | `graphiclist apply` |
+| 变量管理新建内部变量 | DM ASO `ENUM_DM_TAG` Read 模板 → Create | `tag create`、`iofield tags` |
+| 画面里放状态显示、I/O 域、文字 | `HMIObjects.AddHMIObject(name, "HMIStatusDisplay")` 等 + 属性 | `seqbutton/iofield/nav apply` |
+| 动态对话框 / 变量连接 | `Property.CreateDynamic(VariableDirect, tag)` | `iofield pictures` |
+| 事件 VBS | `Events["OnClick"].Actions.AddAction(VBScript)`，检查 `Compiled` | `seqbutton/nav apply` |
+| 语言切换后改文字 | `LDTexts[lang].DisplayName` | `text apply` |
+| 看画面效果 | Designer 打开临时副本截图 | `picture capture` |
+
+## 4. V8.1 实测要点与坑
+- 不可见方式打开的文档 `AddHMIObject` 全部失败：**要写入的画面必须可见打开**；只读检查用不可见打开并在结束时关闭。
+- 保存覆盖会生成 `.sav`；`Close()` 直接丢弃未保存修改。写入前 CLI 一律先备份到 `backups\<模块>\`。
+- 状态显示：`GraphicList` + `BasePicture` + `Index`；PNG 透明度生效，图片按对象尺寸缩放。
+- 脚本要访问的对象放在组外，`ScreenItems("名称")` 直接访问；组成员只做设计期隐藏。
+- VBS 周期最快 250 ms：序列帧每帧 ≥ 250 ms。
+- 设计器里隐藏对象也会画出来，只有 Runtime 才按 `Visible` 显示。
+- `LDTexts` 只能后期绑定，部分对象类型会抛 `DISP_E_UNKNOWNNAME`，要捕获。
+- 写入与当前值相同的点坐标会被忽略（线 / 多边形要先写别的值）。
+- **运行中的 Graphics Designer 不认识它启动之后新建的 GraCS 子文件夹和图形列表**：新状态显示一律画成“破图”图标。导入图片后先 `project restart-designer`。自动化接口没有 `Quit`；关主窗口后进程会无窗口地常驻，需要结束它。
+- Figma 的“模型”组是一张整体渲染图：组里的运动部件（如翻桶）被烘焙在底图上，叠序列帧会出现重影。用 `figma compose --exclude <层>` 把其余子层按原 Z 序重新合成（`--verify` 先证明合成与整组渲染一致），再 `picture set-image` 换掉底图。
+- `cli-anything-wincc.cmd` 经过 cmd.exe，参数里的 `|`、`^`、`&` 会被 cmd 解释；带正则的参数直接调用 `bin\cli-anything-wincc.exe`。- 自动化宿主踩过的坑：PowerShell 别名 `H`（Get-History）、`cli`（Clear-Item）会抢在同名函数前面；很长的命令行可能被安全软件拦截，大文件要分段写。
+
+## 5. CLI 设计
+- 命令组按领域：`project`、`picture`、`tag`、`graphiclist`、`iofield`、`seqbutton`、`nav`、`text`、`figma`。
+- 先看后改：每个生成器都是 `plan`（只读）→ `apply`（备份 + 写入 + 自动 verify）→ `verify`（只读回读）；`--dry-run` 让任何写命令只做 plan。
+- 状态模型：WinCC 工程本身就是状态，没有会话文件。生成器幂等：按名称前缀删掉自己上次生成的对象再重建；图形列表、变量只增不删；`seqbutton` 重建时保留用户在设计器里调整过的位置。
+- 输出：人类可读（键值 / 表格）或 `--json` 单个信封 `{command, ok, exit_code, data, log, elapsed_ms, error}`，非 ASCII 字符转义为 `\uXXXX`。
+
+## 6. 与 CLI-Anything 约定的差异
+| 约定 | 本 harness | 原因 |
+|---|---|---|
+| Python + Click、pip 命名空间包 | C# / .NET Framework 4.8 x86，目录 + `build.ps1` + `cli-anything-wincc.cmd` | 本机无 Python；配置 ASO 是 32 位进程内 COM |
+| pytest | `tests\test-cli.ps1`（子进程 + `--json` 断言） | 同上 |
+| ReplSkin / prompt_toolkit | 简单 REPL（无参数启动） | 无第三方依赖 |
+| undo / redo | 写前备份 + verify | WinCC 自动化没有撤销接口 |
+| 预览不得截屏 | `picture capture` 截 Graphics Designer 窗口（临时副本） | V8.1 原生导出只有 EMF 且丢失透明度；渲染者仍是真实 WinCC |
+
+## 7. 多站点：以站点B为例
+同一套生成器，每个站点一份配置（`configs\*-plantb.json`），用 `--config` 指定：
+```text
+graphiclist apply --config configs\graphiclists-plantb.json     # B_* 列表，图片在 GraCS\PlantB\
+project restart-designer                                        # 让 Designer 看到新图片
+figma compose <fileKey> --group 820:2574 --exclude 820:2581 --verify --out work\plantb\model_without_tipper.png
+picture set-image B-Overview.Pdl Img_模型 work\plantb\model_without_tipper.png
+seqbutton apply --config configs\seqbutton-plantb.json          # 提桶/放桶/上翻/下翻 + 4 个序列帧
+picture capture B-Overview.Pdl                                      # 真实渲染核对
+```
+序列帧位置取自 Figma 图层（`翻桶上翻 1` 页面坐标 646,153 → 内容画面坐标减 140,140 = 506,13，210 × 256）。
+
+## 8. 后续实测
+
+| 现象 | 结论 / 做法 |
+|---|---|
+| 运行系统缓存 | 运行系统只在启动时读取 GraCS 图片和图形列表；换图后必须重启（`runtime status` 按文件时间列出未加载的图片） |
+| 激活接口卡死 | `ICCProjectStorage.Activate/Deactivate` 在 WinCC 状态异常时会永久阻塞；CLI 把调用放在独立 STA 线程并设超时；卡死时用 `CCCleaner.exe -terminate`（即 `bin\Reset_WinCC.vbs` 的内容）彻底关闭后重开 |
+| 自动重新激活 | 关闭前处于激活状态的工程，`WinCCExplorer.exe <mcp>` 打开后会自动激活 |
+| 图形编辑器缓存 | 编辑器启动后才新建的 GraCS 子目录和图形列表，它显示为破图；需要重启编辑器（自动化接口没有 Quit：关主窗口，再结束无窗口残留进程） |
+| 叠放顺序 | `Selection.SendToBack/ForwardOneLevel` 只在同一层（Layer）内有效，且作用于当前活动的画面窗口；先把对象放到锚点所在层，并激活该画面的视图 |
+| 组成员 | 组里的对象 `Delete()` 返回 E_FAIL；生成器改为原位更新已有对象 |
+| figma2pdl 对象的事件 | 设计稿生成的部分对象 `Events[..].Actions` 为 null，不能直接挂脚本；用透明矩形作点击区 |
+| 状态标注 | 组内对象在运行系统脚本里不可靠，生成同位置的顶层副本（Sts_*），原对象隐藏 |
+| 帧数 | 序列帧数量从配置库 `ResourceListData`（RANGE_FROM/TO）读取，脚本跟随图形列表，换图不用改脚本 |
+| 底图里画死的部件 | Figma 模型组是整体渲染；用子图层重新合成（`figma compose --exclude`），全部图层合成与整组渲染平均差约 2.5，可放心替换 |
+| 输入框 | I/O 域铺满白框（四角避开圆角边框）+ 框底色实心填充 + `EditAtOnce`，再在框内其余部分加四条透明点击区调用 `ScreenItems(..).Activate`，整个框都能输入。透明填充的 I/O 域在运行系统里只有数字本身接收点击，编辑态用 BackColor 画底 |
+
+## 9. 接入第三个站点
+
+| 现象 | 结论 / 做法 |
+|---|---|
+| 加页面会不会冲掉主框架 | `figma framework` 会重写 Start，导航、时钟、模拟都要重做。加页面改用 `--content-only --pages`：只按 `Content` 区域裁出新页面的内容画面，主框架不动 |
+| 侧栏只有两个位置 | 主框架侧栏来自第一个站点的设计稿（两个侧栏项）。别的站点的侧栏项借用同一位置（`like`），由导航生成器建图标、文字、点击区。显示条件是“当前站点 + 二级有这个页面”，所以同一位置不能有两项同时有页面，配置检查会拦住 |
+| 新站点没有点击区 | 主框架只为当时有页面的站点建了 `Nav_Hit_S1/S2`。`nav apply` 发现缺少时，在 `Nav_TabBg_<tab>` 上补建透明点击区 |
+| Figma 429，要等 20 小时 | 返回头 `X-Figma-Rate-Limit-Type: low`、`X-Figma-Plan-Tier: starter`：文件在入门套餐团队里、账号只有查看权限时，图层渲染额度很少。另一个能打开文件的账号的令牌（`FIGMA_TOKEN`）不受影响 |
+| 少用受限请求 | 两个页面要渲染的 85 个图层合成一次 `/v1/images` 请求，按 figma2pdl 的缓存规则（`api_` + SHA1 前 8 字节）写进各自任务的 `cache`，再 `-Offline` 转换；图片填充按 `fill_<imageRef>.img` 放进 `renders` |
+| 子进程输出乱码 | PowerShell 重定向输出用控制台代码页（中文 Windows 为 936），读取时要按 OEM 代码页解码 |
+| 图形编辑器里有用户打开的画面 | 用户在编辑器里打开并改过的画面，工具不保存、不关闭；要改它先请用户保存或关闭 |
+
+## 10. 繁体与模拟变量
+
+| 现象 | 结论 / 做法 |
+|---|---|
+| 内部变量起始值不生效 | DM ASO 建的变量 `VARFLAGS = 2`（只有“内部变量”），运行系统忽略 `STARTVALUE`，启动时是 0、质量码 0x4C。要加 `DM_HAS_STARTUP_VALUE 0x40`（`aplib\DMDEFS.H`，“Variable hat Initialisierungswert”）。现在新建时带上；`iofield tags` / `tag create --start` 补已有变量；`iofield verify` 检查这一位 |
+| DM ASO `Modify` 不报错也不改 | 必须先 `Read(id, bLockRecord = 1, …)` 锁住记录，再 `Modify(id, 一维数组, 0, bUnlockRecord = 1)`；不加锁时返回成功但数据库没变 |
+| 一个数值显示在两处 | 总览卡片和单机页共用一个变量（同名 `tag`），模拟脚本按变量去重，只写一次 |
+| 字库转换漏字 | `LCMapStringEx` 不转“后”“松”。新增词组：后退→後退、松箱→鬆箱 |
+| 不动画面核对运行值 | 32 位进程里用 `CCHMIRuntime.HMIRuntime` 的 `Tags(name).Read()` 读值和质量码，不移动鼠标、不切换画面 |
+
+## 11. 三级框架导航（画面窗口 + 直接连接）
+
+| 现象 | 结论 / 做法 |
+|---|---|
+| 一个主框架装下所有站点 | 各站点的二级栏不同（例如一个站点 14 项、其它站点 11 项），侧栏项数也不同，借用同一组对象做不到。改为三层画面：`Start`（页签）→ `Nav_Frame2` 里的二级框架（每站点一个）→ `Nav_Frame3` 里的三级框架（每个站点 + 二级项一个）→ `Nav_Content` 里的页面 |
+| 切换画面 | 点击区的 OnClick 挂直接连接：常量画面名 → 同一画面里画面窗口的 `PictureName`（`DestinationLink.Type = hmiDestTypeProperty`，`ObjectName` = 窗口名）。不用 VBS，也不需要状态机 |
+| 直接连接的常量和变量 | 常量写在 `SourceLink.ObjectName`，目标变量写在 `DestinationLink.ObjectName`，两者的 `AutomationName` 留空；`AutomationName` 只用来写对象的属性名（如 `PictureName`）。写进 `AutomationName` 的常量或变量名在设计器里看起来正常、保存也不报错，但运行系统当成空值：画面窗口被清空，变量没人写（质量码一直 0x4C）。`nav verify` 检查这一点 |
+| 画面打开时写变量 | 画面的 `Document.Events` 里 EventType 11（`hmiEventTypePictureOpen`，OnOpen）可以挂直接连接：常量 → 变量 |
+| 高亮跟随显示的画面 | 内部变量 `Nav_Page` = 页签号 × 10000 + 二级编号 × 100 + 侧栏编号。每个框架打开时写自己的编号；页签、二级、侧栏的高亮是动态对话框按编号区间取值（页签 t×10000..t×10000+9999，二级项 +0..99），触发“变化时” |
+| 共用的“未配置”画面 | 所有没有页面的项共用一个画面，它不知道自己代表哪一项，所以这些点击区再用 OnLButtonUp 写编号；“XX 頁面尚未配置”的文字用动态对话框按编号取 |
+| 动态对话框的“其他” | 新建对话框自带一行，它就是“其他”：值和 `ElseCase` 是同一个，`Add` 之后它始终排在最后，运行系统不把它的 `RangeTo` 当区间用。先设 `ElseCase`，再逐行 `Add`，自带的这一行不动；每个区间都写明上下两行。（12-16 曾把第一行区间写进它的 `RangeTo`：设计器回读正常，运行系统丢掉这一行，按钮在编号 0 时全部显示成选中、点不了） |
+| 运行系统行为不确定 | 同名画面会不会重新打开、嵌套画面先触发外层还是内层的“打开”、OnLButtonUp 和 OnClick 的先后都没有文档。设计成哪种都对，`nav test` 把 8 种组合都模拟一遍 |
+| 框架背景 | 顶部渐变（设计稿 `Img_顶部模糊色`）按各框架窗口的位置裁成嵌入图片 `Nav_Bg`，嵌套后与原主框架一致 |
+
+## 12. 无脚本按钮
+
+| 现象 | 结论 / 做法 |
+|---|---|
+| 按钮不用 VBS | 每组按钮一个内部变量：OnLButtonDown 直接连接写“按下”编号，OnLButtonUp 写“完成/恢复”编号；状态显示 `Index`、文字 `ForeColor`、状态文字 `Text` 都是动态对话框跟随变量（变化时）。`button` 命令生成，规则见使用手册 4.9 |
+| 做完的按钮不能再点 | 点击区的 `Operation`（允许操作员控制）用动态对话框跟随变量，完成后为 False。实测运行系统里点它，按下、松开、单击都不触发，变量不变 |
+| 按下时的样子 | 实测按住鼠标时变量已是“按下”编号，按钮显示切图 `-1`（选中），松开后才变成完成或恢复 |
+| 一个按钮写两个变量 | 中斷自動：按下/松开写本组变量，“鼠标单击”再把自動模式变量写 0。三个事件各挂一个直接连接，互不影响 |
+| 复制设计稿文字 | 新建的文字对象 `Text` 只写当前语言；要用 `LDTexts` 把每种语言的文字都复制过去，否则切到别的语言会是空的 |
+| 按钮下面的设计稿对象 | 按“中心点落在按钮内且不比按钮大”认定：设计稿里有的文字框比底框宽几像素（如“泵站停止”65 宽、底框 63 宽），按“完全在框内”会漏掉 |
+| 切图核对 | 切图 `-0` 和 Figma 整页渲染同位置比较（文字区域除外）：106×88 的四个平均差 0.33，64×81 的 1.2～2.1，推頭 0.6，自动模式 0.4～0.6，位置与设计稿一致；螺旋停止没有单独切图，用 泵站停止 的（图标相同） |
+
+## 13. 序列帧与按钮程序
+
+| 现象 | 结论 / 做法 |
+|---|---|
+| 序列帧放在哪 | 设计稿的“模型”是一张整图。按 Figma 图层顺序重建：底图（去掉运动部件后合成）、每个运动部件一个状态显示 `Tb_A_<id>`、中间夹静态图（二层地板、透明外壳、前栏杆）。用 `Selection.SendToBack` + `ForwardOneLevel` 放到 `Bg_Img_顶部模糊色` 正上方；`verify` 检查叠放顺序 |
+| 帧和位置 | 每个部件一个内部变量 `C1_A_<id>` = 帧号；`Index` 用动态对话框跟随。“前进/后退”“上升/下降”两个文件夹是同一组图倒序（逐帧比较差为 0），只导入一组 |
+| 两个部件共用一处 | 闸门帧里画着防水门在上面，防水门帧里画着闸门在上面：两组用 `Visible` 按闸门位置互相替换，并在配置里写 `assume`，`button test` 每一帧检查“显示这组帧时，帧里画着的另一个部件确实在那个位置”。所以闸门只在防水门升起时动，防水门只在闸门升起时动 |
+| 按钮程序 | 唯一的脚本是序列时钟 `Tb_Clock`（文字对象的 250 ms 周期 VBS）：每次把当前程序的一个部件移一帧，播完写“完成”编号；一次只播一个程序，正在播的优先，其余排队。按钮本身仍然只有直接连接。`Machine` 类逐行模拟这段脚本供离线测试 |
+| 运行系统的“画面打开”不重新加载 | 画面保存后，运行系统里已打开的同名画面不会变；要切到别的画面再切回来（或重启运行系统）。新变量、新图形列表必须重启运行系统 |
+| 设计器回读正常，运行系统不对 | 动态对话框的读法两边不同（见第 11 节）。新增 `button live`：32 位 `CCHMIRuntime.HMIRuntime` 读 `Screens` → `ScreenItems` 的实际属性和变量值，和模型逐个比较；只读，不点鼠标 |
+| 图形编辑器崩溃（`RPC_E_SERVERFAULT`，Grafexe 0xc0000005 偏移 0x306570） | 在 `foreach` 遍历 `LDTexts` 时改其中一项的 `DisplayName` 会让编辑器崩溃（新建对象、复制语言文字之后必现）。改为先读出全部语言，再按 `ItemByLCID` 只改不同的项；动态对话框的变量触发器同样先收集再改。`button apply` 出错时不保存，画面保持原样 |
+| 查编辑器崩溃在哪一步 | 设环境变量 `WINCC_TRACE=<文件>`：`button apply` 每次调用编辑器前把步骤写进文件（逐行落盘），崩溃后看最后一行 |
+| 运行系统点击测试 | 内容画面在三层画面窗口里，坐标 = 各层窗口 `Left/Top` × 各层 `Zoom` 累加；`Zoom` 从 `Screens(i).Zoom` 读。按住测试用 `mouse_event` 分开按下、松开 |
+| 卸料口 红绿灯 | 设计稿里两个点是一张图片（`Img_Frame_1049`），不能单独变色：隐藏图片，按设计稿圆点的样式新建两个圆（`statuses` 的 `like` + `rect`），颜色取自设计稿渲染（灰 `#D9DEE5`、绿 `#22C55E`、红 `#E64545`） |
+
+## 14. 弹窗（画面窗口 + 一个变量）
+
+| 现象 | 结论 / 做法 |
+|---|---|
+| 画面窗口能不能透明 | 不能。实测运行系统里画面窗口总是画出自己画面的背景色，`FillStyle` 设成透明（65536）也一样。所以弹窗画面只能是弹窗本身那一块；设计稿上弹窗后面的半透明遮罩，要由每一层画面自己画：框架里的 `Nav_Dim`，内容页里的 `Pop_Dim` |
+| 半透明矩形挡不挡点击 | 挡。实测 50% 透明的矩形盖在按钮上，点它按钮不响应，所以变暗层同时让弹窗成为模态 |
+| 隐藏的画面窗口挡不挡点击 | 不挡。`Visible = False` 的画面窗口下面的对象照常能点 |
+| 画面窗口叠在一起谁在上面 | `OnTop = True` 的在上面；弹窗窗口都设成始终在最前 |
+| 一个窗口显示多页 | `Visible` 和 `PictureName` 都用动态对话框跟随 `Pop_Page`，触发选“变化时”。实测切换页签时运行系统换画面没有闪烁 |
+| 一个设计稿弹窗做成几个画面 | 視頻監控 设计稿只画了通道1，通道2 用同一个节点生成：fixture 里按节点 id 改文字（`fix`），再把两个按钮的样子（填充、描边、字体样式等，不含位置和文字）互换（`swap`），选中样式就到了卸料口2。两个画面都和同一张设计稿比对，通道2 的差异正好落在改过的地方（实测 96.9%，通道1 99.2%） |
+| 离开页面时关闭弹窗 | 画面的 `Document.Events` 里 EventType 12（`hmiEventTypePictureClose`，OnClose）可以挂直接连接（常量 → 变量）。实测切换侧栏页面后 `Pop_Page` 回到 0 |
+| 弹窗里按钮“等于按下页面上的按钮” | 按下时用直接连接写那个按钮组变量的“按下”编号，松开时关闭弹窗；`Operation` 用和那个按钮一样的动态对话框。这样对接程序照常由序列时钟播放 |
+| 生成器互相覆盖叠放顺序 | 后加的对象会盖住 `Pop_` 对象。`PopupModel.KeepOnTop` 把所有 `Pop_` 对象按原顺序 `BringToFront`；`button apply`、`iofield pictures` 保存前都调用它，`popup verify` 检查 |
+| 圆角弹窗 | 画面是矩形。figma2pdl 新参数 `-Outside <颜色>`：画面背景用弹窗外面露出的颜色（设计稿里遮罩下面是 #838893），弹窗底板画成抗锯齿 SVG 圆角形状 |
+| 图片不糊 | Figma 渲染按 2 倍（`-Scale 2`），对象仍是 1 倍大小，运行系统放大到约 1.16 倍时依然清晰。figma2pdl 以前按 1 倍画图片填充（视频底图），现在也按渲染倍数画 |
+| Figma 额度 | 本账号 nodes 接口（tier 1）被限流约 88 小时（`Retry-After` 318870 s，starter 计划），但 files 接口带 `ids=`、images 渲染接口照常可用。`tools\figma-popups.ps1` 只用后两者：files 取图层数据并做成 figma2pdl 的 fixture，images 按 2 倍渲染需要栅格化的图层 |
+| S3 下载很慢 | Figma 渲染结果在 S3 上，本机有时只有几 KB/s，`Invoke-WebRequest` 会卡住、文件不完整。改用 `curl.exe -C -` 断点续传并检查文件结尾（PNG 的 IEND、SVG 的 `</svg>`）|
+
+## 15. 弹窗里的点动按钮与模拟状态
+
+| 现象 | 结论 / 做法 |
+|---|---|
+| 一个配置写多个画面 | 按钮组和状态可以写 `picture`（例：弹窗画面）。`button apply` 先打开、检查所有画面，全部没有错误才逐个写；模型和序列时钟只在主画面。弹窗画面在运行系统里只要打开着就和主画面共用同一个序列时钟和变量 |
+| 点动按钮复用序列帧 | 两组按钮绑定同一个部件（頂拉箱、鎖緊機構 都是 `Lock`）时，序列时钟按部件位置同步两组的编号，所以一组做完另一组自动变灰/恢复 |
+| 闭锁 | 组的 `requires`：部件位置条件。时钟同步编号时条件不满足就写 9（两个按钮都灰、不能点）；排队的程序开始前再查一次，不满足就取消（编号回 0，再按位置同步）。离线测试的 `assume` 检查（显示的帧里画着的其他部件确实在那个位置）会发现缺少的闭锁（T39） |
+| 阀门指示点 | 序列时钟每移一帧写动作编码 `C1_Motion` = 动画序号×100 + 移入帧号（下降 +50），没有移动写 0；指示点的动态对话框按编码区间变绿。每 250 ms 最多一个部件在动，所以一次最多一组阀门亮 |
+| 模拟状态点 | 状态的动态对话框表达式改成 `'自己的变量'+'C1_S_<id>'*100000`：编码 ≥100000 时显示 `on` 值，否则按原表格。每个画面一个 `Tb_SimClock`（1 s 周期 VBS）用 `Rnd` 随机写 0/1，只在值变化时写；弹窗关闭时画面不运行，时钟也停 |
+| 程序步骤 | 已有的步骤变量 `<组变量>_S` = 运行编号×100 + 步骤，流程計步 的数字和名称直接用动态对话框按它取值，不运行时显示 0 / “-” |
+| 原生按钮的灰色样子 | 原生（无切图）按钮也能做 `pair`：`native.disabled` 是做完/闭锁时的底色和文字色。设计稿按钮上的描边矩形（`*_Border`）原样复制在底框上面 |
+| 开关按钮 | `toggle`：两个叠在一起的透明点击区，按变量各显示一个，点击写另一状态（直接连接不能写“取反”）。隐藏的点击区不接收点击（12-16 实测） |
+| 参数输入框只在解锁后可改 | I/O 域的 `Operation` 用动态对话框跟随解锁变量（`iofields.json` 的 `enable`） |
+| emoji 显示成方框 | WinCC 的文字对象显示不了 emoji（“🔒 工程師解鎖”）。设计稿文字按 `fix` 去掉，已有画面里直接改文字（所有语言，先读后写） |
+| 测试时点击没反应 | 显示分辨率变了以后运行系统窗口会移动；点击坐标要每次重新读窗口位置和缩放。测试脚本还会在检测到别人用鼠标键盘时立即停止 |

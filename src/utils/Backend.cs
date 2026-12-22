@@ -226,6 +226,7 @@ namespace CliAnything.WinCC.Utils
             Process p = Explorer();
             if (p != null) { RequireExplorer(); return "already open: " + p.MainWindowTitle; }
             if (!File.Exists(Settings.Mcp)) throw new CliException("project file not found: " + Settings.Mcp);
+            try { if (WinccControl.ReleaseStaleProject()) Console.WriteLine("released a project the project manager still held without WinCC Explorer"); } catch (CliException ex) { Console.WriteLine("note: " + ex.Message); }
             Process.Start(Path.Combine(Settings.WinccBin, "WinCCExplorer.exe"), "\"" + Settings.Mcp + "\"");
             string file = Path.GetFileNameWithoutExtension(Settings.Mcp);
             DateTime end = DateTime.Now.AddSeconds(timeoutSeconds);

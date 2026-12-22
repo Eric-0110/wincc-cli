@@ -4,10 +4,10 @@ $root = Split-Path $PSScriptRoot -Parent
 $j = & (Join-Path $root 'bin\cli-anything-wincc.exe') --json commands | ConvertFrom-Json
 if (-not $j.ok) { throw 'commands failed' }
 $zh = [ordered]@{
-  project = '工程：状态、init（为本工具建 .wincc）、打开、彻底关闭、重启图形编辑器'
+  project = '工程：新建、打开、关闭、状态、init；起始画面、窗口属性、语言、启动列表（全部走 COM / 文件）'
   runtime = '运行系统：状态、启动/停止/重启、截图、点击、probe 一条命令实测、读写变量'
   picture = '画面：清单、对象/文字检查、真实渲染截图、备份/恢复、替换图片'
-  tag = '变量：变量组/变量查询，新建内部浮点变量'
+  tag = '变量：变量组/变量查询，新建 / 查询 / 删除变量（HMIGO 与 DM ASO）'
   graphiclist = '图形列表：从图片文件夹/文件清单导入、换图（update）、校验'
   seqbutton = '按钮 + 序列帧：按钮状态图、点击播放、状态标注、叠放顺序'
   button = '无脚本按钮与序列帧：直接连接 + 动态对话框，按钮程序播放序列帧，状态点（含随机模拟），离线测试与运行系统只读核对'
@@ -17,6 +17,10 @@ $zh = [ordered]@{
   text = '显示文字简体 → 繁体'
   figma = 'Figma：设计稿转画面、节点渲染、图层坐标、去掉图层重新合成'
   image = '图片工具：对齐、比较、重新合成、按钮三态图生成'
+  alarm = '报警记录：报警类别 / 类型 / 消息，按 alarm.json 计划、应用、核对'
+  archive = '变量记录：归档、触发器、归档变量，按 archive.json 计划、应用、核对'
+  script = '全局脚本：VBS 模块 / 动作读写、语法检查、经 VBScript 宿主运行；C 函数只列出'
+  user = '用户管理：列出 / 新增 / 删除用户（密码与授权仍在用户管理器里设）'
 }
 $L = New-Object System.Collections.Generic.List[string]
 $L.Add('# cli-anything-wincc 命令参考')

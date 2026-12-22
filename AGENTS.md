@@ -28,12 +28,13 @@ Existing project: `project open --project <folder>` -> `project init --templates
 - **Runtime checks in one command** (no hand-written 32-bit PowerShell):
   ```text
   runtime probe --tags "Pop_Page=5,Unlock=1" --wait 2500 ^
-      --click "IO_Field@256,17;IO_Field_HitL;930,1050" --esc --type "4321{ENTER}" ^
+      --read "tag:Par01" --ui --click "IO_Field@256,17;IO_Field_HitL;930,1050" --esc --type "4321{ENTER}" ^
       --read "tag:Par01,IO_Field.BackColor" --watch 8 --out work\x.png --crop 370,780,760,200
   ```
   - `--click`: item names (items inside picture windows / popups are positioned through the window chain), `item@dx,dy` from its
     top-left, `x,y` in start-picture coordinates. After each step: focus (ActiveScreenItem) and `--read` values (colours also #RRGGBB).
-  - `--tags` are put back afterwards (`--keep` keeps them). One tag: `runtime tag <name> [value]`. Moves the real mouse.
+  - `--tags` are put back afterwards (`--keep` keeps them). One tag: `runtime tag <name> [value]`.
+  - **No window driving by default.** `--click`, `--type`, `--esc` and `runtime click` move the real mouse / send keys and are refused unless `--ui` is given. Drive logic with `--tags` / `runtime tag` and check with `--read`: Runtime object model only.
 - Offline, seconds: `button test`, `popup test`, `nav test` (every click in every state, no WinCC). Run them before writing pictures.
 
 ## One change, the standard way
@@ -56,3 +57,17 @@ Existing project: `project open --project <folder>` -> `project init --templates
 - `Pop_*` and `Nav_Dim` must stay top-most: generators call `PopupModel.KeepOnTop`; `Sim_Clock` is sent to the back.
 - Graphics Designer / Runtime / WinCC Explorer may have been closed by someone: COM 80080005 or "not running" -> `project status`.
 - Never commit secrets: the Figma token lives in `%APPDATA%\wincc-cli\figma.token`.
+
+## Alarms, archives, users, scripts, languages, start list (1.2.0)
+All of these work on the project **open in WinCC Explorer** and are tested by `tests\live-test.ps1 -Project <scratch project> [-Runtime]` (never run it on a real project: it creates and deletes objects).
+| Command group | Interface | Notes |
+|---|---|---|
+| `tag add/info/delete` | HMIGO (`src\utils\Hmigo.cs`) | delete needs the project **not activated**; group is created on demand |
+| `alarm` | HMIGO (messages, texts) + alarm ASO (classes, types) | message trigger tag is an index into `CC_Alg_VarList`, not a tag id: never write `MSGVAR` yourself |
+| `archive` | HMIGO | tags must exist first; `plan / apply / verify` from `archive.json` |
+| `user` | user ASO | no passwords / authorizations |
+| `project language-*` | text ASO | fonts per language; default language cannot be removed |
+| `project startup` | DM ASO (`MCPTSTARTUNIT.STARTPRIORITY`) | **WinCC reads the start list when the project is opened**: `--reopen` or `project close` + `open` |
+| `project start-picture / window` | `<project>\<computer>\GraCS\GraCS.ini` | plain INI, no COM |
+| `script` | files in `ScriptLib\`, `ScriptAct\`, `Config\UsedVBSModules.cvb`; VBScript host `CCVBScriptingHost` | host only starts while the project is activated; Runtime needs `gscrt.exe` in the start list (`project startup script on --reopen`) |
+Pitfalls found on the way: ASO `Read` keys are arrays (`new object[]{ id }`) except the DM start list (scalar key, 1-D data for `Modify`); a SQL alias named `trigger` is a keyword (use `[trigger]`); never name a PowerShell helper `rd` / `ls` / `cd` (aliases win over functions: `Rd file` deleted files); do not drive WinCC editors with mouse / keyboard automation (Chinese IME eats letters, the licence pop-up and Task View steal focus): use the files and COM interfaces above.

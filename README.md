@@ -8,7 +8,7 @@
   <img alt="WinCC" src="https://img.shields.io/badge/WinCC-V8.1%20tested-00A3A3?style=flat-square&logo=siemens&logoColor=white">
   <img alt="Windows" src="https://img.shields.io/badge/Windows-10%20%7C%2011-0078D4?style=flat-square&logo=windows&logoColor=white">
   <img alt=".NET Framework" src="https://img.shields.io/badge/.NET%20Framework-4.x-512BD4?style=flat-square&logo=dotnet&logoColor=white">
-  <img alt="version" src="https://img.shields.io/badge/version-1.1.0-0B1E2E?style=flat-square">
+  <img alt="version" src="https://img.shields.io/badge/version-1.2.0-0B1E2E?style=flat-square">
   <img alt="AI agents" src="https://img.shields.io/badge/AI%20agents-ready-8A63D2?style=flat-square">
   <img alt="license" src="https://img.shields.io/badge/license-MIT-2EA043?style=flat-square">
 </p>
@@ -55,7 +55,7 @@
     </td>
     <td width="33%" valign="top">
       <h4>运行系统一条命令实测</h4>
-      <code>runtime probe</code>：设变量、按对象名点击（弹窗里也行）、输入、读焦点和属性、截图，最后自动还原变量。
+      <code>runtime probe</code>：设变量、读焦点和属性、截图，最后自动还原变量；全程走运行系统对象接口。鼠标点击和键盘输入默认拒绝，要加 `--ui` 才执行。
     </td>
     <td width="33%" valign="top">
       <h4>一套工具，所有工程</h4>
@@ -82,10 +82,15 @@
 | **text** | 画面上所有显示文字简体 → 繁体（带词组修正） | `plan` `apply` `verify` |
 | **figma** | Figma 设计稿 → WinCC 画面，节点渲染，图层坐标，去掉图层重新合成 | `convert` `framework` `render` `layers` |
 | **picture** | 对象清单、多语言文字、真实渲染截图、备份 / 恢复、替换嵌入图片、脚本审计 | `objects` `capture` `restore` `scripts` |
-| **runtime** | 启动 / 停止 / 重启、截图、点击、**一条命令实测**、读写变量 | `probe` `tag` `view` `restart` |
-| **project** | 工程状态、**为本工具初始化工程**、打开、彻底关闭、重启图形编辑器 | `status` `init` `open` `close` |
+| **tag** | 任意类型的变量（布尔、整型、浮点、文本、外部变量），变量组自动建，上下限 / 起始值 / 注释，列表 / 查看 / 删除 | `add` `info` `delete` `list` |
+| **alarm** | 报警类别、类型、消息（多语言文本 + 触发变量），整套写成 `alarm.json` 一次生成、回读校验 | `plan` `apply` `verify` `add` `list` |
+| **archive** | 变量记录：触发器、归档、归档变量，写成 `archive.json` | `plan` `apply` `verify` `add` `list` |
+| **user** | 用户管理器：列表、新增、删除用户 | `list` `add` `remove` |
+| **script** | **全局脚本 VBS**：模块和动作按编辑器的文件格式生成（含 2 秒周期触发器），用 WinCC 自带的 VBScript 宿主做语法检查和离线执行；C 函数清单 | `vbs-write` `vbs-check` `vbs-run` `list` |
+| **runtime** | 启动 / 停止 / 重启、截图、**一条命令实测**、读写变量（点击 / 键盘需 `--ui`） | `probe` `tag` `view` `restart` |
+| **project** | 新建工程、初始化、打开、彻底关闭；**运行系统起始画面 / 窗口、语言增删、运行系统启动项** | `create` `start-picture` `window` `language-add` `startup` |
 
-<sub>还有 <code>tag</code>（变量查询与新建）、<code>image</code>（序列帧对齐、比较、按钮三态图）、<code>seqbutton</code>（旧式脚本按钮）。完整列表见 <a href="docs/命令参考.md">命令参考</a>。</sub>
+<sub>还有 <code>image</code>（序列帧对齐、比较、按钮三态图）、<code>seqbutton</code>（旧式脚本按钮）。完整列表见 <a href="docs/命令参考.md">命令参考</a>。</sub>
 
 <br>
 
@@ -95,7 +100,7 @@
   <img src="docs/assets/workflow.svg" alt="一次改动的流程和架构" width="100%">
 </div>
 
-> 工具从不直接改 `.Pdl` 文件、不写数据库：画面走图形编辑器，变量和图形列表走 WinCC 的配置接口，数据库只读。
+> 工具从不直接改 `.Pdl` 文件、不写数据库：画面走图形编辑器，变量、报警、归档、文本、语言、用户和图形列表走 WinCC 的配置接口，数据库只读；全局脚本按编辑器自己的文件格式写，再用 WinCC 的 VBScript 宿主检查。
 
 <br>
 
@@ -136,7 +141,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\build.ps1   # 从注册表
 **4. 在运行系统里实测**
 
 ```powershell
-.\wincc.cmd runtime probe --tags "Pop_Page=1" --click "Pop_Tab_2;Pop_Close" --read "tag:Pop_Page" --out work\check.png
+.\wincc.cmd runtime probe --tags "Pop_Page=1" --read "tag:Pop_Page" --out work\check.png
 ```
 
 <br>

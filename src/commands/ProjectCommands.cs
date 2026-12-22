@@ -69,7 +69,7 @@ namespace CliAnything.WinCC.Commands
             if (open)
             {
                 data["opened"] = Backend.OpenProject(timeout);
-                if (picture != null) { PictureEditCommands.CreatePicture(picture, w, h); data["picture"] = picture; }
+                if (picture != null) { PictureEditCommands.CreatePicture(picture, w, h); data["picture"] = picture; data["start_picture"] = ProjectSetupCommands.SetStartPicture(picture); }
             }
             var initOpts = new List<string> { picture != null ? "--start" : "--screen", picture ?? (w + "x" + h) };
             if (a.Flag("templates")) initOpts.Add("--templates");

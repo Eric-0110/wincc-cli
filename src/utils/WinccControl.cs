@@ -157,6 +157,24 @@ namespace CliAnything.WinCC.Utils
         }
 
         /// <summary>
+        /// WinCC Explorer is gone (closed, crashed) but the project manager still holds the project (Runtime may still run):
+        /// a new Explorer then exits at once without a message. Deactivate and release it. True when something was released.
+        /// </summary>
+        public static bool ReleaseStaleProject()
+        {
+            if (Running("WinCCExplorer")) return false;
+            return Timed(() =>
+            {
+                var org = Organization();
+                string cur = CurrentProjectPath(org);
+                if (cur == null) return false;
+                try { var st = (ICCProjectStorage)org.GetCurrentProject("cli-anything-wincc"); if (st.IsActivated() != 0) st.Deactivate(); }
+                catch (System.Runtime.InteropServices.COMException) { }
+                org.CloseProject2("cli-anything-wincc", 16, 0, cur);
+                return true;
+            }, 90, "release the project held by the project manager");
+        }
+        /// <summary>
         /// Create an empty single-user project (database, folders, languages 1033 + 2052) with the project manager, headless, and release it
         /// so WinCC Explorer can open it. Refuses while another project is open (HRESULT 0x80046107): close it first.
         /// </summary>

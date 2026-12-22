@@ -1,4 +1,4 @@
-﻿# WinCC V8.1 Agent Harness：分析与操作规程（SOP）
+# WinCC V8.1 Agent Harness：分析与操作规程（SOP）
 
 本文件对应 CLI-Anything `HARNESS.md` 的 Phase 1–2（后端分析、CLI 设计），记录本工程实测得到的 WinCC V8.1 行为。
 
@@ -194,3 +194,28 @@ picture capture B-Overview.Pdl                                      # 真实渲�
 ## 17. 其它 COM 接口（12-22 调研）
 
 - 完整结论、字段布局和陷阱见 `docs\COM接口调研.md`。要点：`HMIGenObjects.HMIGO` 能建变量、归档、报警消息、文本和语言；ASO 的 key 必须是数组；`MSGVAR` 是变量表索引不是变量 ID；起始画面在 `GraCS.ini`。`DeleteProject` 再次实测确认不删文件（110 秒后 290 个文件原样）。`CCProjectDuplicator` 在 WinCC 后台服务运行时静默退出。
+
+## 18. 全局脚本 VBS（12-22 实测）
+
+- **存放**：项目模块 `ScriptLib\<名>.bmo` + `<名>.json`；动作 `ScriptAct\<名>.bac`（没有 json）；运行系统加载的清单 `Config\UsedVBSModules.cvb`（UTF-16 带 BOM，每行一个相对路径：`scriptlib\X.bmo`、`scriptact\Y.bac`）。**模块不在这张清单里，动作调用模块函数会静默失败**（动作整个不执行，没有报错）。
+- **`.bmo` / `.bac` 容器**：24 字节头 `04 00 00 00 | 0 | 文本字节数(含结尾 NUL) | 0 | 0 | 0`（后两个是光标位置，写 0 即可），UTF-16LE 代码 + `00 00`，52 字节尾部：两个时间戳（`0A 00 00 80` + Unix 秒 + `00 00 00 00`）、`1 0 0`、三个空 CString（`FF FE FF 00`）、`0`。动作再加触发器：`int 个数` + 每个触发器一条记录（`2`、显示文本“2 秒”的 CString、编号、`2 1 4`、…；`4` 是周期枚举）。个数为 0 的动作尾部多 4 个 0 字节。其它周期的记录没有完全解码：在编辑器里做一份再 `--trigger-from` 复制。
+- **`.json`**（只有模块有）：UTF-16LE 无 BOM，`scriptmodules[0].scripts[]`，每个过程一项 `{ name: "Func(a, b)", elementID, code: Base64(UTF-16LE 过程源码) }`。编辑器靠它建导航树，运行系统靠 `.bmo` 的整段文本。
+- **运行系统**：`gscrt.exe`（全局脚本运行系统）必须在启动项里（见 19），激活时它再拉起 `CCVBScriptingHost.exe`。验证：CLI 生成的模块 + 动作（标准周期 2 秒）每 2 秒执行一次，动作里调用模块函数写变量，`LT_out` 得到 142。
+- **VBScript 宿主**（`CCVBScriptingHost`，COM `ICCVBScriptingHost`）：`Initialize(false, false, 0, "cli", callback)` → `AddModuleCode(名, 代码)`（编译错误经 `OnTrace` 回报，`OnActionAdded` 的 hr 非 0）→ `Start(false)` → `Execute(名, 函数)`（只能调无参函数，结果经 `OnActionExecuted`；`ExecuteEx` 带参数的调用实测全部返回 0x800A01C2）。**工程未激活时 `Initialize` 返回 E_FAIL**。VBS 标识符不能以下划线开头。
+- **C 全局脚本**：`Library\<名>.fct` 是 MFC 序列化的二进制，代码在压缩块里，不能生成；`Library\AP_PBIB.H` 是明文，每个项目函数一行原型（`void F (); //GSC_NAME:F GSC_PROTOTYPE:\f.fct`）。C 动作 `.pas` 同样是二进制。
+- 编辑器：`CCScriptEditor.exe -Project <mcp>`（VBS）、`gsccs.exe` 不带参数（C，路径参数会报共享冲突）。WM_COMMAND：新建项目模块 32777、标准模块 32776、动作 32778、保存 57603、语法检查 32821、信息 / 触发器 32820。属性对话框的“确定”要真点击，`WM_COMMAND IDOK` 只会关窗不保存。**不要靠这些做自动化**：中文输入法吞字母键，许可证提示（`CCUCSurrogate`）和任务视图会抢焦点。
+
+## 19. 运行系统启动项（12-22 实测）
+
+- 计算机属性 → 启动 = 配置库表 `MCPTSTARTUNIT` 的 `STARTPRIORITY`（1 = 勾选）。新工程只勾图形运行系统、文本库运行系统（`pdlrt.exe`、`textbirt.exe`、`GfxRTS_x64.exe`、`WebNavigatorRT_x64.exe`）；`gscrt.exe`（全局脚本）、`msrt.exe`（报警记录）、`pdert.exe`（变量记录）、`CCUsrAcv.exe`（用户归档）、`rptrt.exe`（报表）都是 0。
+- **项目管理器在打开工程时读这张表并缓存**。激活时的日志在 `WinCC\diagnose\PMDiagnose.log`：`Application X must not be activated MODE_RT(2) not set` 是注册表 `HKLM\SOFTWARE\WOW6432Node\Siemens\WinCC\ProjectManager\Applications\<应用>\ModeFlags` 里没有 RT 位的应用，与勾选无关；没被勾选的应用不出现在 `PMActivate.log` 里。
+- 正规写法：DM ASO `ENUM_DM_STARTLIST`，**key 用标量（STARTINDEX，如 -2）、数据用一维 `object[]`**，`Read(ref key, 1, out rec)` 带锁读，改第 5 项（`PRIO`），`Modify(ref key, ref data, 0, 1)`。数组 key 或 n×1 矩阵都会 E_FAIL。
+- Explorer 异常退出但项目管理器还握着工程（运行系统甚至还在跑）时，再启动 Explorer 会立刻退出：先 `ICCProjectOrganization2.CloseProject2(…, 16, 0, 路径)` 释放（`project open` 已自动做）。
+
+## 20. 其它实测要点（12-22）
+
+- HMIGO：建 / 改 / 删变量、归档、触发器、归档变量、报警消息、文本、语言；变量删除要求工程未激活（0x80046416）；`CreateTextLanguage` 不写字体；报警消息的触发变量经 `CC_Alg_VarList`。
+- 报警 ASO：类别 key = `NAME`（文本 ID），类型 key = `ID`，消息 key = `NR`，记录是一维数组（29 / 22 / 47 个字段）。
+- `CCProjectDuplicator.exe`：日志在 `WinCC\diagnose\CCProjectDuplicator.txt`；WinCC 的后台服务（CCProjectMgr、OPC UA 服务器）在运行时它拒绝复制，退出码 0、没有输出。
+- 用户 ASO（`ENUM_USERINFO2`）：key `[ID]`，`Create(ref 记录, 0)`，16 个字段，权限（`PW_PERM`）不会自动建。
+- OLE DB（`WinCCOLEDBProvider.1`，Catalog `<DSN>R`）：报警视图 `ALARMVIEW:Select * FROM ALGSHORTTERMARCHIVE` 能连上并返回完整列；报警 / 变量记录的运行系统组件（`msrt` / `pdert`）要先在启动项里打开才有数据。

@@ -1,7 +1,7 @@
 # WinCC COM 接口调研
 
 2026-12-22，WinCC V8.1，用一个新建的空白工程实测。目的：除了 Graphics Designer 和 `project create` 之外，WinCC 还有哪些 COM 接口可以从命令行驱动，哪些能写、哪些不能。
-下表的“已验证”都是真的调用过并在配置库里核对过；“未验证”写明原因。
+下表的“已验证”都是真的调用过并在配置库里核对过；“未验证”写明原因。**1.2.0 起，表里“能做”的项都已实现为命令**（`tag` `alarm` `archive` `user` `script` `project start-picture / window / languages / startup`），用法见使用手册 4.11–4.16，实机测试见 `tests\live-test.ps1`。
 
 ## 结论
 
@@ -21,8 +21,10 @@
 | 归档变量（ASO 直写） | ASO `WinCC.CCTlgRDPAso.1` | 能读，不建议写 | 记录是 59 个字段，顺序和表列不一致；用 `HMIGO` 即可 |
 | 用户归档 | ASO `WinCC.CCUserArchiveRDPAso.1` | 能读，写入未通过 | `Create` 的数据参数在类型库里是纯 `out`，需要自己重新声明接口 |
 | 画面树（PTM） | ASO `WinCC.CCPtmAso.1` | 能取对象，未调用 | `GetRwInterface` 的签名和其它 ASO 不同 |
-| 全局脚本、VB 脚本、报表、行布局设计器、计划任务 | `WinCCCScriptDesignerApi` 等 | 不可用 | 没有类型库，是编辑器内部服务器，没有标准自动化接口 |
-| 复制工程 | `CCProjectDuplicator.exe /Command:SaveAs` | 未验证 | 工程关闭后仍然静默退出，没有输出、没有拷贝 |
+| 全局脚本 VBS | 文件 + `CCVBScriptingHost` | 已实现 | 编辑器本身（`WinCCVBScriptDesignerApi`）没有类型库，改成直接写它的文件格式（模块 `.bmo` + `.json`、动作 `.bac`、清单 `.cvb`），语法检查和离线执行用 VBScript 宿主，运行系统里验证过周期触发的动作调用模块函数；见 WINCC.md 18 |
+| 全局脚本 C | `gsccs.exe` 的 `.fct` / `.pas` | 只读 | 压缩的二进制格式，只列函数原型 |
+| 报表、行布局设计器、计划任务 | `WinCCReportDesignerApi` 等 | 不可用 | 没有类型库，是编辑器内部服务器，没有标准自动化接口 |
+| 复制工程 | `CCProjectDuplicator.exe /Command:SaveAs` | 未验证 | WinCC 后台服务（项目管理器、OPC UA 服务器）运行时拒绝，退出码 0、没有拷贝；日志 `WinCC\diagnose\CCProjectDuplicator.txt` |
 
 ## HMIGO 用法
 

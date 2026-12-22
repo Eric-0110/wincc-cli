@@ -1,0 +1,10 @@
+{
+  "_comment": "Alarm Logging: 'alarm plan' shows what is missing, 'alarm apply' creates it, 'alarm verify' compares. Texts: a string (all languages) or { \"<language id>\": \"...\" }. A type is (class - 1) * 16 + slot; for a message give \"type\" or \"slot\". \"tag\" is the trigger tag (must exist), \"bit\" the bit number.",
+  "classes": [
+    { "number": 2, "text": { "2052": "过程报警", "1033": "Process" },
+      "types": [ { "slot": 1, "text": { "2052": "高限", "1033": "High" } } ] }
+  ],
+  "messages": [
+    { "number": 100001, "class": 2, "slot": 1, "text": { "2052": "压力过高", "1033": "Pressure high" }, "tag": "Pressure_High", "bit": 0 }
+  ]
+}

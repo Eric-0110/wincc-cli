@@ -35,10 +35,10 @@ namespace CliAnything.WinCC.Commands
         public static void Register(Registry r)
         {
             r.Add(new Command { Group = "runtime", Name = "probe", Mutating = true,
-                Options = "tags=,click=,read=,type=,esc,wait=,click-wait=,watch=,every=,out=,crop=,keep",
+                Options = "tags=,click=,read=,type=,esc,ui,wait=,click-wait=,watch=,every=,out=,crop=,keep",
                 Usage = "",
-                Summary = "Runtime check in one call: --tags A=1,B=2 (put back afterwards unless --keep), --click item|screen:item|item@dx,dy|x,y;... (moves the mouse), " +
-                          "--read item.Prop,screen:item.Prop,tag:Name (after every step; focus always), --type keys after the last click, --esc after each click, --watch s sampling, --out png [--crop x,y,w,h]",
+                Summary = "Runtime check in one call: --tags A=1,B=2 (put back afterwards unless --keep), --click item|screen:item|item@dx,dy|x,y;... (moves the mouse, needs --ui), " +
+                          "--read item.Prop,screen:item.Prop,tag:Name (after every step; focus always), --type keys after the last click (needs --ui), --esc after each click (needs --ui), --watch s sampling, --out png [--crop x,y,w,h]",
                 Run = Probe });
             r.Add(new Command { Group = "runtime", Name = "tag", Usage = "<name> [value]", Mutating = true, Summary = "Read a Runtime tag, or write it (and read it back)", Run = Tag });
         }
@@ -214,6 +214,8 @@ namespace CliAnything.WinCC.Commands
 
         static int Probe(Args a, Dictionary<string, object> data)
         {
+            if (!Program.DryRun && (!string.IsNullOrEmpty(a.Opt("click")) || a.Opt("type") != null || a.Flag("esc")) && !a.Flag("ui"))
+                throw new CliException("--click / --type / --esc move the real mouse or send keystrokes and are refused by default. Use --tags and --read (Runtime object model) instead, or add --ui if a real click is really needed.");
             object rt = Runtime();
             var reads = Split(a.Opt("read"), ',');
             var sets = Split(a.Opt("tags"), ',').Select(x => { int e = x.IndexOf('='); if (e <= 0) throw new CliException("--tags needs Name=value: " + x); return new KeyValuePair<string, string>(x.Substring(0, e).Trim(), x.Substring(e + 1).Trim()); }).ToList();

@@ -1,0 +1,8 @@
+{
+  "_comment": "Tag Logging: triggers (timers), archives and archive tags. 'archive plan' / 'apply' / 'verify'. base: 500ms sec min hour day. mode: cyclic selective change acyclic demand. The tags must exist ('tag add').",
+  "triggers": [ { "name": "T5s", "base": "sec", "factor": 5 } ],
+  "archives": [
+    { "name": "Process", "type": "process", "size": 2000, "buffer": "disk",
+      "tags": [ { "tag": "Pressure", "trigger": "T5s", "mode": "cyclic" }, { "tag": "Pump_On", "mode": "change", "binary": true } ] }
+  ]
+}

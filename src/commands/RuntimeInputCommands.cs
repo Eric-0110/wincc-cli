@@ -36,8 +36,8 @@ namespace CliAnything.WinCC.Commands
 
         public static void Register(Registry r)
         {
-            r.Add(new Command { Group = "runtime", Name = "click", Usage = "<x> <y>", Options = "wait=,out=,size=",
-                Summary = "Left-click at start-picture coordinates in the Runtime (moves the real mouse), wait, optionally capture (--out)", Run = Click });
+            r.Add(new Command { Group = "runtime", Name = "click", Usage = "<x> <y>", Options = "wait=,out=,size=,ui",
+                Summary = "Left-click at start-picture coordinates in the Runtime (moves the real mouse; refused unless --ui is given, prefer runtime tag), wait, optionally capture (--out)", Run = Click });
             r.Add(new Command { Group = "runtime", Name = "view", Options = "out=,size=", Summary = "Capture the Runtime client area scaled to the start-picture size (default: project.json \"screen\", 1920x1080)", Run = View });
         }
 
@@ -127,6 +127,7 @@ namespace CliAnything.WinCC.Commands
         static int Click(Args a, Dictionary<string, object> data)
         {
             double x = double.Parse(a.Need(0, "x"), CultureInfo.InvariantCulture), y = double.Parse(a.Need(1, "y"), CultureInfo.InvariantCulture);
+            if (!Program.DryRun && !a.Flag("ui")) throw new CliException("runtime click moves the real mouse and is refused by default. Drive the logic through tags with: runtime tag <name> <value>. Add --ui only if a real mouse click is really needed.");
             IntPtr hwnd = Window();
             Size pic = PictureSize(a);
             RECT c;

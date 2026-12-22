@@ -1,7 +1,18 @@
 # Changelog
 
-## Unreleased
-- Docs: COM interface survey (`docs\COM接口调研.md`), tools in `tools\com-survey\` (type library exporter, ASO probe, HMIGO demo). No program changes.
+## 1.2.0 — 2026-12-22
+Everything the COM survey found usable is now a command, tested on a live project (`tests\live-test.ps1`).
+- `tag add / info / delete`: tags of any type through the project automation interface (HMIGO); the tag group is created when missing.
+- `alarm`: classes, types and messages (HMIGO + alarm ASO), multi-language texts, trigger tag + bit; `plan / apply / verify` from `alarm.json`, idempotent, `--replace` for conflicting messages.
+- `archive`: triggers, archives and archive tags (HMIGO); `plan / apply / verify` from `archive.json`.
+- `user`: list / add / remove users (user ASO).
+- `script`: Global Script **VBS** project modules (`ScriptLib\*.bmo` + `.json`) and actions (`ScriptAct\*.bac`, with a standard-cycle trigger) written in the editor's own file format and listed in `Config\UsedVBSModules.cvb`; `vbs-check` / `vbs-run` use WinCC's VBScript host (compile errors, results, run-time errors; needs the project activated). Verified: a CLI-written module + action run in the Runtime every 2 s. C project functions are listed only (compressed binary format).
+- `project start-picture`, `project window` (GraCS.ini); `project languages / language-add / language-remove` (text ASO, font per language); `project startup` (Runtime start list: Global Script, Alarm Logging, Tag Logging ... on / off, `--reopen`). `project create --picture` now also sets the start picture.
+- `project open` releases a project the project manager still holds after WinCC Explorer died (a new Explorer used to exit silently).
+- Build: `build.ps1` exports the interop assemblies for `HMIGenObjects.dll` and `CCVBScriptingHost.exe` with `tools\com-survey\TlbImp.cs`.
+- `runtime click` and `runtime probe --click / --type / --esc` move the real mouse or send keystrokes: refused unless `--ui` is given. `--tags`, `--read`, `--watch` and `runtime tag` use the Runtime object model only.
+- Self test 21 checks (files, INI, argument checks); live test 9 checks (+ Runtime check with `-Runtime`).
+- Docs: COM interface survey (`docs\COM接口调研.md`), tools in `tools\com-survey\` (type library exporter, ASO probe, HMIGO demo).
 
 ## 1.1.0 — 2026-12-22
 Create projects from the command line.

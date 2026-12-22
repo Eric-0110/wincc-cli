@@ -17,10 +17,68 @@ namespace CliAnything.WinCC.Commands
             r.Add(new Command { Group = "project", Name = "close", Options = "timeout=,force", Mutating = true,
                 Summary = "Close WinCC completely like bin\\Reset_WinCC.vbs (CCCleaner -terminate): Runtime, Designer, Explorer; refuses with unsaved pictures", Run = Close });
             r.Add(new Command { Group = "project", Name = "open", Summary = "Open the project in WinCC Explorer (no Runtime activation) and wait", Options = "timeout=", Run = Open });
-            r.Add(new Command { Group = "project", Name = "init", Options = "screen=,start=,templates,force", Mutating = true,
+            r.Add(new Command { Group = "project", Name = "create", Usage = "<folder>", Options = "name=,screen=,picture=,open,templates,close-current,timeout=", Mutating = true,
+                Summary = "Create a new empty single-user project in <folder> (name = --name, default the folder name), set up its .wincc\\ data (--screen WxH, default 1920x1080; --templates). --open opens it in WinCC Explorer, --picture <name> also creates the first picture (opens the project)", Run = Create });            r.Add(new Command { Group = "project", Name = "init", Options = "screen=,start=,templates,force", Mutating = true,
                 Summary = "Set up <project>\\.wincc\\ for this CLI: project.json (screen size from --screen WxH, --start <picture>, or the running Runtime), configs\\ (--templates: copy the template configs), assets\\, .gitignore, AGENTS.md", Run = Init });
         }
 
+        static int Create(Args a, Dictionary<string, object> data)
+        {
+            string folder = Path.GetFullPath(Environment.ExpandEnvironmentVariables(a.Need(0, "folder").Trim('"'))).TrimEnd('\\');
+            string name = a.Opt("name") ?? Path.GetFileName(folder);
+            if (!System.Text.RegularExpressions.Regex.IsMatch(name, @"^[A-Za-z_][A-Za-z0-9_]*$"))
+                throw new CliException("project name '" + name + "': use letters, digits and _ only, not starting with a digit (pass --name, the default is the folder name)");
+            string screen = a.Opt("screen", "1920x1080").ToLowerInvariant();
+            int w, h; var sp = screen.Split('x');
+            if (sp.Length != 2 || !int.TryParse(sp[0], out w) || !int.TryParse(sp[1], out h) || w < 100 || h < 100) throw new CliException("--screen needs WxH, e.g. 1920x1080");
+            string mcp = Path.Combine(folder, name + ".mcp");
+            data["project"] = mcp;
+            if (File.Exists(mcp)) throw new CliException("project already exists: " + mcp);
+            if (Directory.Exists(folder) && Directory.GetFileSystemEntries(folder).Length > 0) throw new CliException("folder is not empty: " + folder + " (a new project needs an empty folder)");
+            string picture = a.Opt("picture");
+            if (picture != null)
+            {
+                if (picture.IndexOfAny(new[] { '\\', '/', ':' }) >= 0) throw new CliException("--picture takes a picture name, not a path");
+                if (!picture.EndsWith(".pdl", StringComparison.OrdinalIgnoreCase)) picture += ".Pdl";
+            }
+            bool open = a.Flag("open") || picture != null;
+            var exp = Backend.Explorer();
+            if (exp != null)
+            {
+                data["open_project"] = exp.MainWindowTitle;
+                if (!a.Flag("close-current"))
+                    throw new CliException("WinCC Explorer has a project open (" + exp.MainWindowTitle + "): WinCC holds one project at a time. Run 'project close' first, or add --close-current");
+            }
+            if (Program.DryRun)
+            {
+                data["would_create"] = mcp; data["screen"] = w + "x" + h; data["would_open"] = open;
+                if (picture != null) data["would_create_picture"] = picture;
+                if (exp != null) data["would_close"] = exp.MainWindowTitle;
+                return 0;
+            }
+            int timeout = a.Int("timeout", 240);
+            if (exp != null)
+            {
+                RuntimeCommands.EnsureNothingUnsaved(false);
+                data["closed_before"] = WinccControl.CloseGracefully(timeout).Cast<object>().ToList();
+            }
+            Directory.CreateDirectory(folder);
+            WinccControl.CreateProject(mcp, Math.Min(timeout, 180));
+            data["created"] = true;
+            Backend.ProjectArg = mcp;
+            if (open)
+            {
+                data["opened"] = Backend.OpenProject(timeout);
+                if (picture != null) { PictureEditCommands.CreatePicture(picture, w, h); data["picture"] = picture; }
+            }
+            var initOpts = new List<string> { picture != null ? "--start" : "--screen", picture ?? (w + "x" + h) };
+            if (a.Flag("templates")) initOpts.Add("--templates");
+            var initData = new Dictionary<string, object>();
+            Init(Args.Parse(initOpts, "screen=,start=,templates,force"), initData);
+            foreach (string k in new[] { "data_dir", "screen", "templates_copied" }) if (initData.ContainsKey(k)) data[k] = initData[k];
+            data["result"] = "created " + mcp + (open ? " (open in WinCC Explorer)" : "; open it with: project open --project \"" + folder + "\"");
+            return 0;
+        }
         static int Init(Args a, Dictionary<string, object> data)
         {
             ProjectSettings s = Backend.Settings;
@@ -169,7 +227,13 @@ namespace CliAnything.WinCC.Commands
                 return 0;
             }
             RuntimeCommands.EnsureNothingUnsaved(a.Flag("force"));
-            data["closed"] = WinccControl.Terminate(a.Int("timeout", 120)).Cast<object>().ToList();
+            try { data["closed"] = WinccControl.Terminate(a.Int("timeout", 120)).Cast<object>().ToList(); data["method"] = "CCCleaner -terminate"; }
+            catch (System.ComponentModel.Win32Exception ex)
+            {
+                if (ex.NativeErrorCode != 740) throw;   // ERROR_ELEVATION_REQUIRED: CCCleaner wants administrator rights
+                data["closed"] = WinccControl.CloseGracefully(a.Int("timeout", 120)).Cast<object>().ToList();
+                data["method"] = "graceful (deactivate, close Designer and Explorer); CCCleaner needs administrator rights";
+            }
             data["result"] = "WinCC closed; reopen with 'project open' (an activated project re-activates by itself)";
             return 0;
         }

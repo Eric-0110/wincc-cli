@@ -1,5 +1,11 @@
-﻿# Changelog
+# Changelog
 
+## 1.1.0 — 2026-12-22
+Create projects from the command line.
+- New `project create <folder>`: empty single-user project through WinCC's project-management COM interface (no dialogs, ~10 s), releases it from the project manager so WinCC Explorer can open it, writes `.wincc\`. Options `--name --screen --templates --open --picture <name> --close-current --dry-run`. With `--picture` the whole chain (create, open, first picture, init) takes ~35 s.
+- New `picture new <name.Pdl> [--size WxH]`: empty picture saved by the Graphics Designer.
+- `project close` works without administrator rights: CCCleaner needs elevation, so it falls back to deactivate, close Designer, close Explorer and confirm its exit dialog (~10 s).
+- Tested on WinCC V8.1: create, open, picture, init, `--close-current`, `project close` on a blank project.
 ## 1.0.0 — 2026-12-21
 First standalone release: one CLI for every WinCC project.
 - Project data moved out of the tool: `<project>\.wincc\` (project.json, configs, assets, backups, work). New `project init`.

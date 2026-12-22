@@ -4,6 +4,8 @@ using System.Diagnostics;
 using System.IO;
 using System.Linq;
 using System.Reflection;
+using System.Runtime.InteropServices;
+using System.Text;
 using System.Threading;
 using CCPROJECTMGRLib;
 using CliAnything.WinCC.Cli;
@@ -71,6 +73,111 @@ namespace CliAnything.WinCC.Utils
                 }, seconds, "Graphics Designer");
             }
             catch (CliException) { return null; }
+        }
+
+        // ---- creating / closing projects without administrator rights ----
+
+        delegate bool EnumProc(IntPtr hwnd, IntPtr lParam);
+        [DllImport("user32.dll")] static extern bool EnumWindows(EnumProc f, IntPtr lParam);
+        [DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(IntPtr hwnd, out uint pid);
+        [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern int GetClassName(IntPtr hwnd, StringBuilder sb, int max);
+        [DllImport("user32.dll")] static extern IntPtr GetDlgItem(IntPtr hwnd, int id);
+        [DllImport("user32.dll")] static extern IntPtr SendMessage(IntPtr hwnd, int msg, IntPtr w, IntPtr l);
+        [DllImport("user32.dll")] static extern bool PostMessage(IntPtr hwnd, int msg, IntPtr w, IntPtr l);
+        const int BM_SETCHECK = 0xF1, BM_CLICK = 0xF5;
+
+        /// <summary>
+        /// WinCC Explorer asks before it exits: a dialog (#32770) with the check box "close the project on exit" (id 1001) and OK (id 1).
+        /// The texts are language dependent, the control ids are not. Ticks the box and presses OK; true when such a dialog was found.
+        /// </summary>
+        static bool ConfirmExitDialog(int pid)
+        {
+            bool found = false;
+            EnumWindows((h, l) =>
+            {
+                uint p; GetWindowThreadProcessId(h, out p);
+                if (p != pid) return true;
+                var cls = new StringBuilder(64); GetClassName(h, cls, 64);
+                if (cls.ToString() != "#32770") return true;
+                IntPtr chk = GetDlgItem(h, 1001), ok = GetDlgItem(h, 1);
+                if (chk == IntPtr.Zero || ok == IntPtr.Zero) return true;
+                SendMessage(chk, BM_SETCHECK, (IntPtr)1, IntPtr.Zero);
+                PostMessage(ok, BM_CLICK, IntPtr.Zero, IntPtr.Zero);
+                found = true;
+                return false;
+            }, IntPtr.Zero);
+            return found;
+        }
+
+        static CCPROJECTMGRLib.ICCProjectOrganization2 Organization()
+        {
+            return (CCPROJECTMGRLib.ICCProjectOrganization2)Activator.CreateInstance(Type.GetTypeFromProgID("WinCC.ProjectOrganization.1", true));
+        }
+
+        /// <summary>The .mcp path of the project the project manager holds open (null: none).</summary>
+        static string CurrentProjectPath(CCPROJECTMGRLib.ICCProjectOrganization2 org)
+        {
+            try { var st = org.GetCurrentProject("cli-anything-wincc") as ICCProjectStorage; return st == null ? null : st.PathMCP; }
+            catch (System.Runtime.InteropServices.COMException) { return null; }
+        }
+
+        /// <summary>
+        /// Close WinCC without CCCleaner (which needs administrator rights): deactivate the Runtime, close the Graphics Designer,
+        /// close WinCC Explorer and confirm its exit dialog. Callers check for unsaved pictures first. Returns what was running.
+        /// </summary>
+        public static List<string> CloseGracefully(int seconds)
+        {
+            var running = Processes.Where(Running).ToList();
+            if (running.Count == 0) return running;
+            if (Running("WinCCExplorer"))
+                Timed(() =>
+                {
+                    var org = Organization();
+                    if (CurrentProjectPath(org) != null)
+                    {
+                        var st = (ICCProjectStorage)org.GetCurrentProject("cli-anything-wincc");
+                        if (st.IsActivated() != 0) st.Deactivate();
+                    }
+                    return 0;
+                }, Math.Min(seconds, 90), "deactivate the project");
+            foreach (var p in Process.GetProcessesByName("Grafexe")) p.CloseMainWindow();
+            var explorers = Process.GetProcessesByName("WinCCExplorer");
+            foreach (var p in explorers) p.CloseMainWindow();
+            DateTime end = DateTime.Now.AddSeconds(seconds);
+            while (DateTime.Now < end && Process.GetProcessesByName("WinCCExplorer").Length > 0)
+            {
+                foreach (var p in explorers) ConfirmExitDialog(p.Id);
+                Thread.Sleep(500);
+            }
+            foreach (var p in Process.GetProcessesByName("Grafexe")) { p.Refresh(); if (p.MainWindowHandle == IntPtr.Zero) p.Kill(); }   // windowless leftover after the main window closed
+            Thread.Sleep(1000);
+            var left = Processes.Where(Running).ToList();
+            if (left.Count > 0) throw new CliException("still running: " + string.Join(", ", left) + " (close them by hand, or run as administrator: project close uses CCCleaner)");
+            return running;
+        }
+
+        /// <summary>
+        /// Create an empty single-user project (database, folders, languages 1033 + 2052) with the project manager, headless, and release it
+        /// so WinCC Explorer can open it. Refuses while another project is open (HRESULT 0x80046107): close it first.
+        /// </summary>
+        public static void CreateProject(string mcp, int seconds)
+        {
+            Timed(() =>
+            {
+                var org = Organization();
+                try { org.CreateProject2(mcp, 0, 1); }
+                catch (System.Runtime.InteropServices.COMException ex)
+                {
+                    if ((uint)ex.ErrorCode != 0x80046107u || Running("WinCCExplorer")) throw;
+                    // the manager still holds a project nobody has open (left over from an earlier create): release it and retry once
+                    string stale = CurrentProjectPath(org);
+                    if (stale == null) throw;
+                    org.CloseProject2("cli-anything-wincc", 16, 0, stale);
+                    org.CreateProject2(mcp, 0, 1);
+                }
+                org.CloseProject2("cli-anything-wincc", 16, 0, mcp);
+                return 0;
+            }, seconds, "create project");
         }
 
         /// <summary>Same as Siemens' bin\Reset_WinCC.vbs (CCCleaner.exe -terminate) without its message box. Returns what was running.</summary>

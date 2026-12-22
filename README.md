@@ -8,7 +8,7 @@
   <img alt="WinCC" src="https://img.shields.io/badge/WinCC-V8.1%20tested-00A3A3?style=flat-square&logo=siemens&logoColor=white">
   <img alt="Windows" src="https://img.shields.io/badge/Windows-10%20%7C%2011-0078D4?style=flat-square&logo=windows&logoColor=white">
   <img alt=".NET Framework" src="https://img.shields.io/badge/.NET%20Framework-4.x-512BD4?style=flat-square&logo=dotnet&logoColor=white">
-  <img alt="version" src="https://img.shields.io/badge/version-1.0.0-0B1E2E?style=flat-square">
+  <img alt="version" src="https://img.shields.io/badge/version-1.1.0-0B1E2E?style=flat-square">
   <img alt="AI agents" src="https://img.shields.io/badge/AI%20agents-ready-8A63D2?style=flat-square">
   <img alt="license" src="https://img.shields.io/badge/license-MIT-2EA043?style=flat-square">
 </p>
@@ -112,9 +112,13 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\build.ps1   # 从注册表
 .\wincc.cmd --help
 ```
 
-**2. 打开工程，初始化**
+**2. 新建或打开工程，初始化**
 
 ```powershell
+# 还没有工程：一条命令从零建一个空白工程，打开它，并建好第一张画面（约 35 秒）
+.\wincc.cmd project create D:\Projects\Plant7 --picture start --templates
+
+# 已有工程：打开，初始化
 .\wincc.cmd project open --project D:\Projects\Plant7   # 或者自己在 WinCC 项目管理器里打开
 .\wincc.cmd project init --templates                    # 生成 .wincc\、project.json 和配置模板
 .\wincc.cmd project status                              # 工程、数据库、画面尺寸、找到工程的方式

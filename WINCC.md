@@ -180,3 +180,13 @@ picture capture B-Overview.Pdl                                      # 真实渲�
 | 参数输入框只在解锁后可改 | I/O 域的 `Operation` 用动态对话框跟随解锁变量（`iofields.json` 的 `enable`） |
 | emoji 显示成方框 | WinCC 的文字对象显示不了 emoji（“🔒 工程師解鎖”）。设计稿文字按 `fix` 去掉，已有画面里直接改文字（所有语言，先读后写） |
 | 测试时点击没反应 | 显示分辨率变了以后运行系统窗口会移动；点击坐标要每次重新读窗口位置和缩放。测试脚本还会在检测到别人用鼠标键盘时立即停止 |
+
+## 16. 新建工程（12-22 实测）
+
+- **接口**：`WinCC.ProjectOrganization.1`（`CCProjectMgr.exe`，32 位本地服务器）的 `ICCProjectOrganization2.CreateProject2(<目录>\<名>.mcp, 0, 1)`。标志 0 = 普通，类型 1 = 单机。目录必须先存在且为空，否则 `STG_E_PATHNOTFOUND`。约 10 秒生成完整工程：配置库 + 运行库（.mdf）、全部子目录、`GraCS\`、语言 1033 和 2052。不弹窗，不用打开项目管理器。
+- **必须释放**：创建后项目管理器仍把新工程当作“当前工程”并留下 `ProjectOpened.lck`，这时直接启动 `WinCCExplorer.exe <mcp>` 会立刻退出、没有任何提示。要先 `CloseProject2("<调用者>", 16, 0, <mcp>)`（16 = 总是关闭），锁文件消失后 Explorer 才能正常打开。
+- **一次一个工程**：Explorer 或管理器里已有工程时 `CreateProject2` 返回 `0x80046107`。`GetCurrentProject` 在没有当前工程时返回 `0x80046124`。
+- **关闭不需要管理员**：`CCCleaner -terminate` 要求提升（“请求的操作需要提升”）。普通用户：`ICCProjectStorage.Deactivate()` → 关图形编辑器主窗口 → 对 Explorer `CloseMainWindow`，它会弹“退出 WinCC 项目管理器”对话框（`#32770`，复选框 id 1001“退出时关闭项目”，确定 id 1；文字随界面语言变，控件 id 不变），勾上并点确定，约 7 秒。
+- **`DeleteProject` 不删文件**：只做注册层面的清理，工程文件夹原样保留；共享 `WinCC_Project_<名>` 要用 `ICCProjectOrganization.DeleteShare` 另删。测试工程要自己删文件夹。
+- **新工程没有画面**：`GraCS\` 里只有 `V7Designs.xml`。`picture new` 用 `Documents.Add` → 设 `Width`/`Height` → `SaveAs`；图形编辑器会自动连上新工程。
+- **没做**：多用户 / 多客户端工程（`CreateProject2` 的类型 2、3，需要服务器配置）、创建后增删语言、建变量组。

@@ -1,4 +1,4 @@
-﻿# AGENTS.md — wincc-cli (read this first)
+# AGENTS.md — wincc-cli (read this first)
 
 Command-line tool for Siemens WinCC (V8.1 tested). Every WinCC change goes through it. Rules and commands for agents:
 `skills\cli-anything-wincc\SKILL.md`; user manual (Chinese): `docs\使用手册.md`; WinCC internals and traps: `WINCC.md`.
@@ -14,7 +14,8 @@ This page: **layout, how to be fast, pitfalls**. Project-specific notes: `<proje
 | Which project | `--project <folder or .mcp>` > `WINCC_PROJECT` > current folder or a parent > project open in WinCC Explorer. `project status` shows `found_by` |
 | Sources | `src\modules\<buttons|popup|nav|iofields|graphiclists|seqbutton>\`, commands registered in `src\commands\*Commands.cs`, project context `src\utils\Backend.cs` |
 
-New project: `project open --project <folder>` -> `project init --templates` -> edit `.wincc\configs\` -> plan / test / apply / verify.
+New project: `project create <empty folder> --picture start --templates` (blank project, ~35 s; WinCC holds one project at a time: `project close` or `--close-current` first) -> edit `.wincc\configs\` -> plan / test / apply / verify.
+Existing project: `project open --project <folder>` -> `project init --templates` -> ...
 
 ## Fast usage
 - **Unchanged = skipped**: `button / popup / nav / iofield` apply and verify remember, per picture, the generated model + that

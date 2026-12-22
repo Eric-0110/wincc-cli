@@ -29,6 +29,9 @@ try {
   Check 'button test (offline)' { $r = J @('--project', $p, 'button', 'test'); Assert ($r.Code -eq 0 -and $r.J.data.failures -eq 0) "exit $($r.Code)" }
   Check 'popup test (offline)'  { $r = J @('--project', $p, 'popup', 'test');  Assert ($r.Code -eq 0 -and $r.J.data.failures -eq 0) "exit $($r.Code)" }
   Check 'nav test (offline)'    { $r = J @('--project', $p, 'nav', 'test');    Assert ($r.Code -eq 0 -and $r.J.data.failures -eq 0) "exit $($r.Code)" }
+Check 'project create rejects a bad name' { $r = J @('project', 'create', (Join-Path $env:TEMP '1bad name'), '--dry-run'); Assert ($r.Code -eq 1 -and $r.J.error.message -match 'project name') $r.J.error.message }
+Check 'project create rejects a non-empty folder' { $r = J @('project', 'create', $p, '--name', 'Fresh', '--dry-run'); Assert ($r.Code -eq 1 -and $r.J.error.message -match 'not empty') $r.J.error.message }
+Check 'picture new (dry run)' { $r = J @('--project', $p, 'picture', 'new', 'start', '--size', '1280x720', '--dry-run'); Assert ($r.Code -eq 0 -and $r.J.data.picture -eq 'start.Pdl' -and $r.J.data.size -eq '1280x720') "exit $($r.Code)" }
 }
 finally { Remove-Item -LiteralPath $p -Recurse -Force -ErrorAction SilentlyContinue }
 Write-Host ($(if ($script:fail -eq 0) { 'selftest OK' } else { "selftest: $script:fail failure(s)" }))

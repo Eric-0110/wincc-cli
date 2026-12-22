@@ -16,12 +16,55 @@ namespace CliAnything.WinCC.Commands
     {
         public static void Register(Registry r)
         {
-            r.Add(new Command { Group = "picture", Name = "set-image", Usage = "<picture.Pdl> <object> <png>", Mutating = true,
+            r.Add(new Command { Group = "picture", Name = "new", Usage = "<picture.Pdl>", Options = "size=,force", Mutating = true,
+                Summary = "Create an empty picture in GraCS (--size WxH, default the project screen size; --force overwrites)", Run = New });            r.Add(new Command { Group = "picture", Name = "set-image", Usage = "<picture.Pdl> <object> <png>", Mutating = true,
                 Summary = "Replace the embedded picture of a graphic object (e.g. a model image without a baked-in moving part)", Run = SetImage });
             r.Add(new Command { Group = "picture", Name = "restore", Usage = "[backup.Pdl]", Options = "as=", Mutating = true,
                 Summary = "Put a backup back into GraCS (current version backed up first); no argument: list backups", Run = Restore });
         }
 
+        static int New(Args a, Dictionary<string, object> data)
+        {
+            string picture = a.Need(0, "picture.Pdl");
+            if (picture.IndexOfAny(new[] { '\\', '/', ':' }) >= 0) throw new CliException("give a picture name, not a path");
+            if (!picture.EndsWith(".pdl", StringComparison.OrdinalIgnoreCase)) picture += ".Pdl";
+            ProjectSettings s = Backend.Settings;
+            int w = s.ScreenW, h = s.ScreenH;
+            if (a.Opt("size") != null)
+            {
+                var p = a.Opt("size").ToLowerInvariant().Split('x');
+                if (p.Length != 2 || !int.TryParse(p[0], out w) || !int.TryParse(p[1], out h) || w < 1 || h < 1) throw new CliException("--size needs WxH, e.g. 1920x1080");
+            }
+            data["picture"] = picture; data["size"] = w + "x" + h;
+            string target = Path.Combine(s.GracsDir, picture);
+            if (File.Exists(target) && !a.Flag("force")) throw new CliException("picture exists: " + target + " (use --force to overwrite)");
+            if (Program.DryRun) { data["would_create"] = target; return 0; }
+            if (File.Exists(target))
+            {
+                string keep = Path.Combine(Backend.BackupDir("picture"), Path.GetFileNameWithoutExtension(picture) + "_" + DateTime.Now.ToString("yyyyMMdd_HHmmss") + ".Pdl");
+                File.Copy(target, keep, false);
+                data["previous_version"] = keep;
+            }
+            CreatePicture(picture, w, h);
+            data["result"] = "created " + target;
+            return 0;
+        }
+
+        /// <summary>New empty picture of w x h in the project's GraCS folder, saved by the Graphics Designer.</summary>
+        public static void CreatePicture(string picture, int w, int h)
+        {
+            string target = Path.Combine(Backend.Settings.GracsDir, picture);
+            Application app = Backend.Designer();
+            Document d = app.Documents.Add(HMIOpenDocumentType.hmiOpenDocumentTypeVisible);
+            try
+            {
+                d.Properties["Width"].value = w;
+                d.Properties["Height"].value = h;
+                d.SaveAs(target);
+            }
+            finally { d.Close(); }
+            if (!File.Exists(target)) throw new CliException("the Graphics Designer did not save " + target);
+        }
         static int Restore(Args a, Dictionary<string, object> data)
         {
             string root = Backend.Settings.BackupDir;

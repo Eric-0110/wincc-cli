@@ -219,3 +219,4 @@ picture capture B-Overview.Pdl                                      # 真实渲�
 - `CCProjectDuplicator.exe`：日志在 `WinCC\diagnose\CCProjectDuplicator.txt`；WinCC 的后台服务（CCProjectMgr、OPC UA 服务器）在运行时它拒绝复制，退出码 0、没有输出。
 - 用户 ASO（`ENUM_USERINFO2`）：key `[ID]`，`Create(ref 记录, 0)`，16 个字段，权限（`PW_PERM`）不会自动建。
 - OLE DB（`WinCCOLEDBProvider.1`，Catalog `<DSN>R`）：报警视图 `ALARMVIEW:Select * FROM ALGSHORTTERMARCHIVE` 能连上并返回完整列；报警 / 变量记录的运行系统组件（`msrt` / `pdert`）要先在启动项里打开才有数据。
+- **别在 Explorer 开着时调 `CloseProject2`，更别强杀 Explorer 后再调（12-22 实测）**：Explorer 还开着时 `CloseProject2("…", 16, 0, mcp)` 一直不返回（等了 2 分钟以上）；用 `Process.Kill` 结束 Explorer 后再调也不返回，之后 `CCProjectMgr`（系统服务）整体卡住，新启动的 Explorer 一直没有窗口，`project open` 超时。非管理员既不能结束也不能重启这个服务，只能管理员运行 `bin\Reset_WinCC.vbs`（CCCleaner -terminate）或重启电脑。所以 `project close` 仍走“反激活 → 关 Explorer 主窗口 → 应答退出确认框（按控件 ID 发消息，不用坐标、不动鼠标）”；`CloseProject2` 只用于“Explorer 已自己退出”的残留工程。

@@ -1,5 +1,8 @@
 # Changelog
 
+## Unreleased
+- Docs: COM interface survey (`docs\COM接口调研.md`), tools in `tools\com-survey\` (type library exporter, ASO probe, HMIGO demo). No program changes.
+
 ## 1.1.0 — 2026-12-22
 Create projects from the command line.
 - New `project create <folder>`: empty single-user project through WinCC's project-management COM interface (no dialogs, ~10 s), releases it from the project manager so WinCC Explorer can open it, writes `.wincc\`. Options `--name --screen --templates --open --picture <name> --close-current --dry-run`. With `--picture` the whole chain (create, open, first picture, init) takes ~35 s.

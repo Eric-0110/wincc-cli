@@ -190,3 +190,7 @@ picture capture B-Overview.Pdl                                      # 真实渲�
 - **`DeleteProject` 不删文件**：只做注册层面的清理，工程文件夹原样保留；共享 `WinCC_Project_<名>` 要用 `ICCProjectOrganization.DeleteShare` 另删。测试工程要自己删文件夹。
 - **新工程没有画面**：`GraCS\` 里只有 `V7Designs.xml`。`picture new` 用 `Documents.Add` → 设 `Width`/`Height` → `SaveAs`；图形编辑器会自动连上新工程。
 - **没做**：多用户 / 多客户端工程（`CreateProject2` 的类型 2、3，需要服务器配置）、创建后增删语言、建变量组。
+
+## 17. 其它 COM 接口（12-22 调研）
+
+- 完整结论、字段布局和陷阱见 `docs\COM接口调研.md`。要点：`HMIGenObjects.HMIGO` 能建变量、归档、报警消息、文本和语言；ASO 的 key 必须是数组；`MSGVAR` 是变量表索引不是变量 ID；起始画面在 `GraCS.ini`。`DeleteProject` 再次实测确认不删文件（110 秒后 290 个文件原样）。`CCProjectDuplicator` 在 WinCC 后台服务运行时静默退出。

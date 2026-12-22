@@ -1,0 +1,105 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1280" height="620" viewBox="0 0 1280 620" role="img" aria-label="wincc-cli: how AI agents connect">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#07111F"/><stop offset="0.6" stop-color="#0B1E2E"/><stop offset="1" stop-color="#0A2F36"/></linearGradient>
+    <pattern id="grid" width="32" height="32" patternUnits="userSpaceOnUse"><path d="M32 0H0V32" fill="none" stroke="#1B3348" stroke-width="1"/></pattern>
+    <linearGradient id="accent" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#00C2B8"/><stop offset="1" stop-color="#3DA9FC"/></linearGradient>
+    <linearGradient id="hub" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#0F3A44"/><stop offset="1" stop-color="#12324F"/></linearGradient>
+    <radialGradient id="glow" cx="0.5" cy="0.5" r="0.5"><stop offset="0" stop-color="#00C2B8" stop-opacity="0.25"/><stop offset="1" stop-color="#00C2B8" stop-opacity="0"/></radialGradient>
+    <marker id="arr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#4C6A82"/></marker>
+    <marker id="arrT" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#00C2B8"/></marker>
+    <filter id="sh" x="-10%" y="-10%" width="120%" height="140%"><feDropShadow dx="0" dy="8" stdDeviation="10" flood-color="#000" flood-opacity="0.35"/></filter>
+  </defs>
+  <rect width="1280" height="620" rx="20" fill="url(#bg)"/>
+  <rect width="1280" height="620" rx="20" fill="url(#grid)" opacity="0.5"/>
+  <g font-family="Microsoft YaHei, PingFang SC, Noto Sans CJK SC, Segoe UI, Arial, sans-serif">
+    <rect x="48" y="40" width="40" height="4" rx="2" fill="url(#accent)"/>
+    <text x="48" y="70" font-size="18" font-weight="700" fill="#F2F7FB">接入 AI Agent</text>
+    <text x="178" y="70" font-size="14" fill="#7F95AA">能执行命令、能读文件的 agent 都能用：规则文件告诉它怎么做，--json 让它读懂每一步的结果</text>
+
+    <!-- column 1: agents -->
+    <g filter="url(#sh)"><rect x="48" y="100" width="300" height="420" rx="14" fill="#10243A" stroke="#24425C"/></g>
+    <text x="70" y="132" font-size="15" font-weight="700" fill="#F2F7FB">AI Agent <tspan font-weight="400" font-size="12" fill="#7F95AA">在装 WinCC 的电脑上运行</tspan></text>
+    <g font-size="13">
+      <g fill="#0C1C2C" stroke="#1D3A55">
+        <rect x="66" y="148" width="264" height="36" rx="9"/><rect x="66" y="192" width="264" height="36" rx="9"/>
+        <rect x="66" y="236" width="264" height="36" rx="9"/><rect x="66" y="280" width="264" height="36" rx="9"/>
+        <rect x="66" y="324" width="264" height="36" rx="9"/><rect x="66" y="368" width="264" height="36" rx="9"/>
+        <rect x="66" y="412" width="264" height="36" rx="9"/><rect x="66" y="456" width="264" height="36" rx="9"/>
+      </g>
+      <g fill="#F2F7FB">
+        <text x="82" y="171">Codex</text><text x="82" y="215">Claude Code</text><text x="82" y="259">Cursor</text><text x="82" y="303">GitHub Copilot</text>
+        <text x="82" y="347">Gemini CLI</text><text x="82" y="391">Trae</text><text x="82" y="435">Windsurf · Cline</text><text x="82" y="479">Aider · 自己的脚本</text>
+      </g>
+      <g font-family="Cascadia Code, Consolas, SFMono-Regular, Menlo, monospace" font-size="11" fill="#5E7489" text-anchor="end">
+        <text x="316" y="171">AGENTS.md · skill</text><text x="316" y="215">CLAUDE.md · skill</text><text x="316" y="259">.cursor/rules</text><text x="316" y="303">copilot-instructions</text>
+        <text x="316" y="347">GEMINI.md</text><text x="316" y="391">.trae/rules</text><text x="316" y="435">rules / .clinerules</text><text x="316" y="479">--read · JSON</text>
+      </g>
+    </g>
+
+    <!-- column 2: rules -->
+    <g filter="url(#sh)"><rect x="400" y="100" width="262" height="420" rx="14" fill="#10243A" stroke="#24425C"/></g>
+    <text x="422" y="132" font-size="15" font-weight="700" fill="#F2F7FB">规则 <tspan font-weight="400" font-size="12" fill="#7F95AA">开工前读一次</tspan></text>
+    <g font-size="12">
+      <g fill="#0C1C2C" stroke="#1D3A55"><rect x="418" y="148" width="226" height="104" rx="10"/><rect x="418" y="262" width="226" height="104" rx="10"/><rect x="418" y="376" width="226" height="126" rx="10"/></g>
+      <g font-family="Cascadia Code, Consolas, SFMono-Regular, Menlo, monospace" font-size="14" font-weight="700" fill="#5FE0D6">
+        <text x="434" y="176">AGENTS.md</text><text x="434" y="290">SKILL.md</text><text x="434" y="404">.wincc\AGENTS.md</text>
+      </g>
+      <g fill="#9FB3C8">
+        <text x="434" y="200">工具目录：结构、快的用法</text><text x="434" y="220">踩过的坑</text><text x="434" y="240" fill="#5E7489">人和 agent 都先读</text>
+        <text x="434" y="314">十条规则、命令总览</text><text x="434" y="334">生成对象的模型</text><text x="434" y="354" fill="#5E7489">可装成 Codex / Claude skill</text>
+        <text x="434" y="428">每个工程自己的约定</text><text x="434" y="448">站点、画面、变量命名</text><text x="434" y="468">做过什么、何时做的</text><text x="434" y="488" fill="#5E7489">project init 自动生成</text>
+      </g>
+    </g>
+
+    <!-- hub -->
+    <circle cx="822" cy="270" r="130" fill="url(#glow)"/>
+    <g filter="url(#sh)"><rect x="712" y="196" width="220" height="148" rx="18" fill="url(#hub)" stroke="#00A3A3"/></g>
+    <text x="822" y="250" text-anchor="middle" font-family="Cascadia Code, Consolas, SFMono-Regular, Menlo, monospace" font-size="28" font-weight="700" fill="#F2F7FB">wincc<tspan fill="#00C2B8">-cli</tspan></text>
+    <text x="822" y="280" text-anchor="middle" font-size="13" fill="#C9D6E2">106 条命令 · 17 组</text>
+    <text x="822" y="304" text-anchor="middle" font-family="Cascadia Code, Consolas, monospace" font-size="11" fill="#5E7489">--json · --dry-run · --project</text>
+    <text x="822" y="324" text-anchor="middle" font-family="Cascadia Code, Consolas, monospace" font-size="11" fill="#5E7489">commands → 工具清单</text>
+    <text x="712" y="388" font-size="12" fill="#7F95AA">每条命令输出一个 JSON 对象</text>
+    <g filter="url(#sh)"><rect x="712" y="398" width="220" height="104" rx="12" fill="#0D1724" stroke="#24425C"/></g>
+    <g font-family="Cascadia Code, Consolas, SFMono-Regular, Menlo, monospace" font-size="12">
+      <text x="728" y="424" fill="#9FB3C8">{ <tspan fill="#5FE0D6">"ok"</tspan>: <tspan fill="#2ECC71">true</tspan>,</text>
+      <text x="740" y="444" fill="#9FB3C8"><tspan fill="#5FE0D6">"data"</tspan>: { … },</text>
+      <text x="740" y="464" fill="#9FB3C8"><tspan fill="#5FE0D6">"log"</tspan>: [ … ],</text>
+      <text x="740" y="484" fill="#9FB3C8"><tspan fill="#5FE0D6">"error"</tspan>: { … } }</text>
+    </g>
+
+    <!-- column 4: WinCC -->
+    <g filter="url(#sh)"><rect x="984" y="100" width="248" height="420" rx="14" fill="#10243A" stroke="#24425C"/></g>
+    <text x="1006" y="132" font-size="15" font-weight="700" fill="#F2F7FB">WinCC <tspan font-weight="400" font-size="12" fill="#7F95AA">只走官方接口</tspan></text>
+    <g font-size="13">
+      <g fill="#0C1C2C" stroke="#1D3A55">
+        <rect x="1002" y="148" width="212" height="56" rx="10"/><rect x="1002" y="214" width="212" height="56" rx="10"/>
+        <rect x="1002" y="280" width="212" height="56" rx="10"/><rect x="1002" y="346" width="212" height="56" rx="10"/>
+        <rect x="1002" y="412" width="212" height="56" rx="10"/>
+      </g>
+      <circle cx="1020" cy="170" r="4" fill="#3DA9FC"/><circle cx="1020" cy="236" r="4" fill="#3DA9FC"/><circle cx="1020" cy="302" r="4" fill="#B48CF2"/><circle cx="1020" cy="368" r="4" fill="#2ECC71"/><circle cx="1020" cy="434" r="4" fill="#F5C451"/>
+      <g fill="#F2F7FB"><text x="1034" y="175">画面</text><text x="1034" y="241">变量 · 报警 · 归档</text><text x="1034" y="307">全局脚本 VBS</text><text x="1034" y="373">运行系统</text><text x="1034" y="439">工程与数据库</text></g>
+      <g font-family="Cascadia Code, Consolas, monospace" font-size="11" fill="#5E7489">
+        <text x="1034" y="194">图形编辑器 COM</text><text x="1034" y="260">HMIGO · 配置接口 ASO</text><text x="1034" y="326">编辑器文件格式 · VBS 宿主</text><text x="1034" y="392">HMIRuntime 对象模型</text><text x="1034" y="458">项目管理器 COM · SQL 只读</text>
+      </g>
+    </g>
+    <text x="1108" y="500" text-anchor="middle" font-size="12" fill="#5E7489">写前备份 · 写后逐项回读</text>
+
+    <!-- arrows -->
+    <path d="M350 300 C372 300, 376 300, 396 300" fill="none" stroke="#4C6A82" stroke-width="2" marker-end="url(#arr)"/>
+    <text x="352" y="290" font-size="12" fill="#7F95AA">读</text>
+    <path d="M664 270 C684 270, 690 270, 708 270" fill="none" stroke="#4C6A82" stroke-width="2" marker-end="url(#arr)"/>
+    <text x="668" y="260" font-size="12" fill="#7F95AA">调用</text>
+    <g fill="none" stroke="#00C2B8" stroke-width="2" opacity="0.85" marker-end="url(#arrT)">
+      <path d="M934 236 C960 236, 960 176, 998 176"/>
+      <path d="M934 252 C962 252, 966 242, 998 242"/>
+      <path d="M934 270 C964 270, 966 308, 998 308"/>
+      <path d="M934 288 C962 288, 962 374, 998 374"/>
+      <path d="M934 304 C958 304, 958 440, 998 440"/>
+    </g>
+
+    <!-- bottom rule -->
+    <rect x="48" y="548" width="1184" height="44" rx="22" fill="#0F2E3A" stroke="#00A3A3"/>
+    <circle cx="76" cy="570" r="5" fill="#00C2B8"/>
+    <text x="92" y="575" font-size="14" fill="#C9D6E2"><tspan fill="#5FE0D6" font-weight="700">只走接口</tspan>：不定位窗口、不移动鼠标、不发键盘（--ui 例外，需用户明确同意）<tspan fill="#3E5B72">  ·  </tspan>只读命令可自动放行（commands 里 writes = false）<tspan fill="#3E5B72">  ·  </tspan>写命令先 plan / --dry-run</text>
+  </g>
+</svg>

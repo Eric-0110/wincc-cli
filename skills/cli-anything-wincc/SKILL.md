@@ -4,8 +4,9 @@ name: >-
 description: >-
   Command-line harness for Siemens WinCC (V8.1 tested), any project: inspect pictures, tags and graphic
   lists; generate native objects (graphic lists, button + sequence-frame playback, status callouts, I/O fields with
-  simulated tags, framework navigation, Traditional Chinese texts, Figma -> PDL); align/compose images; control and
-  capture the Runtime. Use for any WinCC picture, animation or configuration task.
+  simulated tags, framework navigation, Traditional Chinese texts, Figma -> PDL); create tags, alarms, archives, users,
+  Global Script VBS modules / actions, languages, start picture and Runtime start list; align/compose images; control and
+  check the Runtime through its object model. Interfaces only, no mouse / keyboard. Use for any WinCC picture, animation or configuration task.
 ---
 
 # cli-anything-wincc
@@ -28,20 +29,27 @@ User manual (Chinese): `docs\使用手册.md`; generated command reference: `doc
    `project close` / `runtime restart --hard` refuse while there are unsaved pictures.
 6. After new images or graphic lists: `project restart-designer`; for Runtime: `runtime restart` (internal tags reset).
    If WinCC does not answer: `runtime restart --hard` (CCCleaner like Reset_WinCC.vbs, reopen, activate).
-7. Do not click in Runtime while a person is using it (check `runtime capture` first).
+7. Never drive WinCC through window positions, the mouse or the keyboard. `runtime click` and `runtime probe --click / --type / --esc`
+   are refused unless `--ui` is given: use `--ui` only when the user explicitly agrees. Drive logic with `runtime tag` / `probe --tags`, check with `--read`.
 8. Several configs per module are fine: `--config configs\seqbutton-station2.json` (relative to `.wincc\`).
 9. Speed (read AGENTS.md first): `button|popup|nav|iofield` apply/verify skip pictures whose generated model, module source and PDL file are
    unchanged since their last good run (0.3 s when nothing changed; `--full` = everything). `button apply|verify|plan <picture.Pdl>` and
-   `iofield pictures <picture.Pdl>` work on one picture. Runtime checks: `runtime probe --tags A=1 --click item;item@dx,dy;x,y --read item.Prop,tag:T
-   --type keys --esc --watch s --out png --crop x,y,w,h` (items by name, popups included; tags restored) and `runtime tag <name> [value]` -
-   do not hand-write 32-bit PowerShell scripts for this.
+   `iofield pictures <picture.Pdl>` work on one picture. Runtime checks through interfaces only: `runtime probe --tags A=1 --read item.Prop,tag:T
+   --watch s --out png --crop x,y,w,h` (items by name, popups included; tags restored) and `runtime tag <name> [value]`; with the user's consent
+   also `--ui --click item;item@dx,dy;x,y --type keys --esc`. Do not hand-write 32-bit PowerShell scripts for this.
+10. Discover commands with `--json commands`: every entry has usage, options, summary and `writes` (true = changes the project).
+   Read-only commands are safe to run any time; run writes after `plan` / `--dry-run`, or when the user asked for exactly that change.
 ## Command groups
 | Group | Commands |
 |---|---|
-| project | status, init [--screen WxH --start pdl --templates --force], open, close [--force], restart-designer |
-| runtime | status (stale pictures), start, stop, restart [--hard] [--force], capture [--out], view [--out], click <x> <y> [--wait --out] (moves the real mouse), probe (see rule 9), tag <name> [value] |
+| project | status, init [--screen WxH --start pdl --templates --force], open, close [--force], restart-designer, create <folder> [--name --screen --picture --open --templates --close-current], start-picture [pdl], window [--set k=v,...], languages, language-add <id> [--font --charset --order --height], language-remove <id>, startup [<application> on/off] [--reopen] |
+| runtime | status (stale pictures), start, stop, restart [--hard] [--force], capture [--out], view [--out], probe (see rule 9), tag <name> [value], click <x> <y> [--wait --out] (real mouse: refused without --ui, see rule 7) |
 | picture | list, info, objects [--match re --type T --props a,b --scripts --limit n], texts [--lang --cjk], capture [--out --transparent a,b], backup, restore [backup] [--as], set-image <pdl> <object> <png>, rules, scripts [pdl] [--all] (audit against the interaction rules) |
-| tag | groups, list [--group --match pat* --system], create <name> [--start --group --comment] |
+| tag | groups, list [--group --match pat* --system], create <name> [--start --group --comment], add <name> [--type --group --min --max --start --comment --connection --address], info <name>, delete <name> |
+| alarm | list [--all], add <nr> [--class --type --text --lang "2052=..;1033=.." --tag --bit], delete <nr> [--keep-text], class-add / class-delete, type-add / type-delete, plan / apply [--replace] / verify (configs\alarm.json) |
+| archive | list, add <name> [--type --size --buffer], delete, trigger-add <name> [--base --factor], trigger-delete, tag-add <archive> <tag> [--trigger --mode --binary], tag-delete, plan / apply [--replace] / verify (configs\archive.json) |
+| user | list, add <name> [--id --group --description], remove <name or id> |
+| script | list, vbs-read <name> [--kind action], vbs-write <name> [--kind action --file / --code --trigger-from <.bac> or none --no-check], vbs-delete, vbs-check, vbs-run [--call --run --timeout] (VBScript host: project activated). C functions: listed only |
 | graphiclist | plan, apply (add-only), update (replace changed pictures), verify |
 | seqbutton | plan, apply [--relayout | --relayout-only a,b], verify |
 | iofield | plan, tags [tag], pictures [pdl] [--full], verify [--full] |

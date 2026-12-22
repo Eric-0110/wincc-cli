@@ -12,6 +12,7 @@ Everything the COM survey found usable is now a command, tested on a live projec
 - Build: `build.ps1` exports the interop assemblies for `HMIGenObjects.dll` and `CCVBScriptingHost.exe` with `tools\com-survey\TlbImp.cs`.
 - `runtime click` and `runtime probe --click / --type / --esc` move the real mouse or send keystrokes: refused unless `--ui` is given. `--tags`, `--read`, `--watch` and `runtime tag` use the Runtime object model only.
 - Self test 21 checks (files, INI, argument checks); live test 9 checks (+ Runtime check with `-Runtime`).
+- README: rewritten; new section on connecting AI agents (Codex, Claude Code, Cursor, GitHub Copilot, Gemini CLI, Trae, Windsurf, Cline, Aider, own scripts) with a ready-to-paste rules snippet, JSON contract and permission levels; diagram `docs\assets\agents.svg`. `SKILL.md` updated for 1.2.0 (new groups, no-UI rule, `commands` discovery).
 - Docs: COM interface survey (`docs\COM接口调研.md`), tools in `tools\com-survey\` (type library exporter, ASO probe, HMIGO demo).
 
 ## 1.1.0 — 2026-12-22

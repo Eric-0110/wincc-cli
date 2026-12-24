@@ -97,6 +97,8 @@ namespace CliAnything.WinCC.Modules.Nav
         public NavConfig C;
         public Pic Main, EmptyL3, EmptyContent;
         public readonly List<Pic> Frames2 = new List<Pic>(), Frames3 = new List<Pic>();
+        /// <summary>Content pages that carry jump areas (changed in place; not part of All: they are pages, not framework pictures).</summary>
+        public readonly List<Pic> JumpPics = new List<Pic>();
         public IEnumerable<Pic> All { get { return new[] { Main }.Concat(Frames2).Concat(Frames3).Concat(new[] { EmptyL3, EmptyContent }); } }
         public IEnumerable<Pic> Generated { get { return All.Where(p => !p.Existing); } }
         public Pic Get(string name) { return All.FirstOrDefault(p => string.Equals(p.Name, name, StringComparison.OrdinalIgnoreCase)); }
@@ -241,7 +243,15 @@ namespace CliAnything.WinCC.Modules.Nav
                 }
                 p.Objects.AddRange(hits);
                 var dp = c.FindPage(s.Id, x.Id, b.Default);
-                O(p, "picwin", Content, wc, w3).Picture = dp != null ? dp.Picture : c.EmptyContent;
+                var cw = O(p, "picwin", Content, wc, w3);
+                cw.Picture = dp != null ? dp.Picture : c.EmptyContent;
+                if (c.ContentFollows)
+                {
+                    // the window shows what the state tag says: a page writes the code of a sibling into the tag to switch (other codes: the light "not configured" page)
+                    var follow = new Table(c.EmptyContent);
+                    foreach (string id in b.Items) { var pg = c.FindPage(s.Id, x.Id, id); int code = c.Code(s.Id, x.Id, id); follow.Add(code, code, pg != null ? pg.Picture : c.EmptyContent); }
+                    cw.Dyns["PictureName"] = follow;
+                }
                 m.Frames3.Add(p);
             }
 
@@ -264,6 +274,20 @@ namespace CliAnything.WinCC.Modules.Nav
             var ct = m.Text(ec, "Nav_Empty", wc, wc, c.EmptySuffix.Trim(), c.EmptyText, c.Color("empty"));
             ct.Dyns["Text"] = tc;
             foreach (var p in m.All) m.AddDim(p);   // last object of every picture = top-most
+
+            // ---------- jump areas in content pages (picture coordinates)
+            foreach (var g in c.Jumps.GroupBy(j => j.Picture, StringComparer.OrdinalIgnoreCase))
+            {
+                var jp = new Pic { Name = g.Key, Role = "content page with jump areas", Existing = true, W = wc[2], H = wc[3] };
+                foreach (var j in g)
+                {
+                    var o = new Obj { Kind = "jump", Name = j.Name, X = j.Rect[0], Y = j.Rect[1], W = j.Rect[2], H = j.Rect[3] };
+                    o.Props["Transparency"] = 100;
+                    o.Links.Add(new Link { Event = "OnClick", Constant = Str(c.Code(j.Station, j.L2, j.L3)) });
+                    jp.Objects.Add(o);
+                }
+                m.JumpPics.Add(jp);
+            }
             return m;
         }
 

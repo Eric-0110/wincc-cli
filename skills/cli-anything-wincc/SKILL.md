@@ -75,7 +75,11 @@ User manual (Chinese): `docs\使用手册.md`; generated command reference: `doc
   the window below (OnClick). Tag `Nav_Page` = tab*10000 + level2*100 + level3 code; frames write their code on open,
   highlights (tabs, `Nav2_*`, `Nav3_*`) are dynamic dialogs on it. Items without pages show `Frame3-Empty.Pdl` /
   `Content-Empty.Pdl` (text follows `Nav_Page`). Each station has its own level-2 items (e.g. 11 and 14).
-  Frame pictures are generated whole by `nav apply`: never edit them by hand, change nav.json.- Scriptless buttons (`button`, C-Unit1.Pdl): one internal tag per group (group MyProject_Btn). OnLButtonDown/Up direct connections write
+  Frame pictures are generated whole by `nav apply`: never edit them by hand, change nav.json.
+  A content page switches to a sibling page of its sidebar without VBS: nav.json `"contentFollowsState": true` (`Nav_Content`
+  PictureName follows `Nav_Page`) + `"jumps"` (transparent click area in the page, OnClick = direct connection code -> `Nav_Page`).
+  Check without a mouse: `runtime tag Nav_Page <code>`, then `runtime view`.
+- Scriptless buttons (`button`, C-Unit1.Pdl): one internal tag per group (group MyProject_Btn). OnLButtonDown/Up direct connections write
   codes; status display `Tb_<key>` (graphic list -0 normal / -1 selected / -2 disabled), `_Txt`/`_Sub` colours and status texts `Tb_Sts_*`
   are dynamic dialogs on the tag. Kinds: pair (done button disabled via `Operation`, partner available), momentary, select, cycle.
   Frame sequences: `model` (Tb_M_ images, Tb_A_ frame displays with Index = tag C1_A_<id>, stacked above `stackAbove`); button `program`

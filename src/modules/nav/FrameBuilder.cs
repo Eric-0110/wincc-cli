@@ -176,6 +176,12 @@ namespace CliAnything.WinCC.Modules.Nav
                 Document open = OpenDoc(p.Name);
                 if (open != null && open.Modified) bad.Add(p.Name + " is open in the Graphics Designer with unsaved changes; save or close it first");
             }
+            foreach (var p in m.JumpPics)
+            {
+                if (!File.Exists(Path.Combine(gracs, p.Name))) { bad.Add("jump page missing: " + p.Name); continue; }
+                Document open = OpenDoc(p.Name);
+                if (open != null && open.Modified) bad.Add(p.Name + " is open in the Graphics Designer with unsaved changes; save or close it first (jump areas are added to it)");
+            }
             return bad;
         }
 
@@ -190,10 +196,10 @@ namespace CliAnything.WinCC.Modules.Nav
             return null;
         }
 
-        public void Backup(string dir)
+        public void Backup(string dir, IEnumerable<Pic> extra = null)
         {
             string stamp = DateTime.Now.ToString("yyyyMMdd_HHmmss", CultureInfo.InvariantCulture);
-            foreach (var p in m.All)
+            foreach (var p in m.All.Concat(extra ?? new Pic[0]))
             {
                 string src = Path.Combine(gracs, p.Name);
                 if (!File.Exists(src)) continue;
@@ -331,6 +337,36 @@ namespace CliAnything.WinCC.Modules.Nav
                 }
         }
 
+
+        /// <summary>
+        /// Jump areas of one content page, changed in place: a transparent rectangle per jump on top of the page (objects with these names are replaced),
+        /// OnClick = direct connection "code of the target" -> state tag. Popup windows of the page stay above.
+        /// </summary>
+        public void Jumps(Pic p)
+        {
+            Document doc = OpenDoc(p.Name);
+            bool here = doc == null;
+            if (here) doc = app.Documents.Open(Path.Combine(gracs, p.Name), HMIOpenDocumentType.hmiOpenDocumentTypeVisible);
+            else if (doc.Modified) throw new InvalidOperationException(p.Name + " has unsaved changes in the Graphics Designer");
+            try
+            {
+                var d = new Designer(app, doc);
+                int pw = Convert.ToInt32(doc.Properties["Width"].value, CultureInfo.InvariantCulture), ph = Convert.ToInt32(doc.Properties["Height"].value, CultureInfo.InvariantCulture);
+                foreach (var o in p.Objects)
+                    if (o.X + o.W > pw || o.Y + o.H > ph) throw new InvalidOperationException(p.Name + ": jump " + o.Name + " (" + o.X + "," + o.Y + " " + o.W + "x" + o.H + ") lies outside the picture (" + pw + "x" + ph + ")");
+                foreach (var o in p.Objects)
+                {
+                    d.Delete(o.Name);
+                    HMIObject h = Create(d, new Obj { Kind = "hit", Name = o.Name, X = o.X, Y = o.Y, W = o.W, H = o.H });
+                    Wire(h, o);
+                }
+                int pop = CliAnything.WinCC.Modules.Popups.PopupModel.KeepOnTop(doc);
+                doc.Selection.DeselectAll();
+                doc.Save();
+                Say("saved " + p.Name + ": " + p.Objects.Count + " jump area(s) " + string.Join(", ", p.Objects.Select(o => o.Name + " -> " + o.Links[0].Constant)) + (pop > 0 ? "; " + pop + " popup object(s) kept on top" : ""));
+            }
+            finally { if (here) doc.Close(); }
+        }
 
         static readonly Regex OldNav = new Regex("^(Nav2_.*|Nav3_.*|Nav_Hit_.*|Nav_State_.*|Nav_Next_.*|Nav_Empty|Nav_Content|" + NavModel.DimName + "|" + NavModel.Frame2 + ")$");
 

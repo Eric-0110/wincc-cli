@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.3.0 — 2026-12-24
+Jump from a content page to a sibling page (found on a real project: four overview cards, each must open its own single-machine picture).
+- **`nav.json` `contentFollowsState: true`**: the content window `Nav_Content` of every level-3 frame gets a dynamic dialog on `PictureName` that follows the state tag (code -> page; any other code -> the light "not configured" content picture). Sidebar clicks stay as they were (direct connections), and writing a sibling's code into `Nav_Page` now switches content and highlight together. Verified in the Runtime without a mouse: `runtime tag Nav_Page 10305` showed the 2# page with the 2# sidebar item highlighted.
+- **`nav.json` `jumps`**: per entry `picture`, `name`, `rect` (page coordinates), `station` / `l2` / `l3` of the target. `nav apply` puts a transparent rectangle on top of that content page (popup objects `Pop_*` stay above it) whose OnClick is one direct connection "target code -> state tag"; no VBS. The page is backed up first (`backups\nav`), edited in place and saved; an open page with unsaved changes is refused. `nav verify` checks geometry, transparency, the connection and the z-order; `nav plan` / `nav dump` list the jumps; the state cache skips an unchanged page.
+- `nav test` simulates the follow rule and clicks every jump area in every reachable state (8 Runtime variants); a jump must show its target and highlight it.
+- The demo example (`templates\examples\demo`) uses both, so `tests\selftest.ps1` covers them offline.
+- `WINCC_CLI_TRACE=1` prints the stack trace of an unexpected nav error.
 ## 1.2.2 — 2026-12-24
 From a test on a real project (55 pictures, 1197 tags): defects fixed, and the missing picture building blocks added.
 - **`picture add-object <pic> <type> <name>`**: any object (`text rect roundrect ellipse line polyline polygon iofield button bar graphic status`, or any `HMI...` type) **and ActiveX controls** (`trend alarm table functiontrend`, or a ProgID). `--rect x,y,w,h`, `--set "Prop=value;Prop=#RRGGBB"` (value typed by the property: colour, yes / no, number, text), `--trend "Name=Tag,#color,width,dash;..."` (online trend control), `--columns Time,Text1` (alarm control). Checks everything first, nothing is saved when one value is wrong. Why this was missing: `AddHMIObject` cannot create a control (E_FAIL); the interface is `AddActiveXControl`, and only on a picture opened as "visible" type.

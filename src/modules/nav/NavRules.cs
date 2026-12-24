@@ -79,6 +79,14 @@ namespace CliAnything.WinCC.Modules.Nav
                     Console.WriteLine("  " + id.PadRight(3) + c.Item3(id).Title.PadRight(10) + " click -> " + NavModel.Content + " = " + (pg != null ? pg.Picture : c.EmptyContent) + "  (+ " + c.StateTag + " = " + c.Code(b.Station, b.L2, id) + ")" + (id == b.Default ? "   [default]" : ""));
                 }
             }
+            if (c.ContentFollows) Console.WriteLine("content window " + NavModel.Content + ": PictureName follows " + c.StateTag + " (dynamic dialog), so writing a sibling's code switches the page");
+            foreach (var jp in m.JumpPics)
+                foreach (var o in jp.Objects)
+                {
+                    var j = c.Jumps.First(x => x.Name == o.Name && string.Equals(x.Picture, jp.Name, StringComparison.OrdinalIgnoreCase));
+                    var pg = c.FindPage(j.Station, j.L2, j.L3);
+                    Console.WriteLine("jump " + jp.Name + ": " + o.Name + " " + o.X + "," + o.Y + " " + o.W + "x" + o.H + " click -> " + c.StateTag + " = " + o.Links[0].Constant + " (" + c.Item3(j.L3).Title + " = " + (pg != null ? pg.Picture : c.EmptyContent) + ")");
+                }
             Console.WriteLine();
             foreach (string id in new[] { "D1", "D3" }) { var r = InteractionRules.Get(id); Console.WriteLine(r.Id + " " + r.Title + ": " + r.How); }
             Console.WriteLine("S1 clocks and the simulation stay cyclic VBS (Nav_ClockDate/Time, Sim_Clock in " + c.Framework + ")");
@@ -106,6 +114,16 @@ namespace CliAnything.WinCC.Modules.Nav
                     sb.AppendLine(head);
                     foreach (var l in o.Links) { sb.AppendLine("  - " + l.ToString().Replace("-> tag", "-> " + c.StateTag)); links++; }
                     foreach (var kv in o.Dyns) { sb.AppendLine("  - " + kv.Key + " follows " + (o.Tag ?? c.StateTag) + ": " + kv.Value); dialogs++; }
+                }
+            }
+            foreach (var p in m.JumpPics)
+            {
+                sb.AppendLine();
+                sb.AppendLine("## " + p.Name + " - " + p.Role);
+                foreach (var o in p.Objects)
+                {
+                    sb.AppendLine("- " + o.Name + " [jump] " + o.X + "," + o.Y + " " + o.W + "x" + o.H);
+                    foreach (var l in o.Links) { sb.AppendLine("  - " + l.ToString().Replace("-> tag", "-> " + c.StateTag)); links++; }
                 }
             }
             Directory.CreateDirectory(Path.GetDirectoryName(file));

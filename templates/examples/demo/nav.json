@@ -7,6 +7,7 @@
   "tabCount": 2,
   "emptySuffix": " - page not configured yet",
   "initial": "S1",
+  "contentFollowsState": true,
   "colors": { "l2TextOn": 2892317, "l2TextOff": 7493965, "tabBgOn": 2892317, "tabTextOn": 16777215, "tabBgOff": 16777215, "tabTextOff": 7493965,
               "empty": 7493965, "background": 16447221, "line": 16777215, "divider": 16777215 },
   "pictures": { "emptyLevel3": "Frame3-Empty.Pdl", "emptyContent": "Content-Empty.Pdl" },
@@ -45,5 +46,9 @@
     { "station": "S1", "l2": "01", "l3": "P1", "picture": "A-Overview.Pdl" },
     { "station": "S1", "l2": "01", "l3": "P2", "picture": "A-Parameters.Pdl" },
     { "station": "S2", "l2": "01", "l3": "P1", "picture": "B-Overview.Pdl" }
+  ],
+  "jumps": [
+    { "picture": "A-Overview.Pdl",   "name": "Nav_Go_P2", "rect": [20, 20, 300, 120], "station": "S1", "l2": "01", "l3": "P2" },
+    { "picture": "A-Parameters.Pdl", "name": "Nav_Go_P1", "rect": [20, 20, 300, 120], "station": "S1", "l2": "01", "l3": "P1" }
   ]
 }

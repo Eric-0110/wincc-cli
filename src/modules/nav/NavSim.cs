@@ -39,6 +39,7 @@ namespace CliAnything.WinCC.Modules.Nav
             {
                 var start = new State { Tag = m.C.InitialCode };
                 Load(m, v, start, 2, m.Main.WindowObj.Picture, true);
+                Follow(m, v, start);
                 Check(m, start, "start (" + v + ")", bad);
                 var seen = new HashSet<string> { start.Key };
                 var queue = new Queue<State>(); queue.Enqueue(start);
@@ -53,6 +54,7 @@ namespace CliAnything.WinCC.Modules.Nav
                             if (l.ToTag) n.Tag = double.Parse(l.Constant, CultureInfo.InvariantCulture);
                             else Load(m, v, n, l.Window == NavModel.Frame2 ? 2 : l.Window == NavModel.Frame3 ? 3 : 4, l.Constant, false);
                         }
+                        Follow(m, v, n);
                         steps++; usedHits.Add(click.Key.Name + ":" + click.Value.Name);
                         string where = Describe(s) + " --" + click.Value.Name + " in " + click.Key.Name + "--> " + Describe(n) + " (" + v + ")";
                         Check(m, n, where, bad);
@@ -66,6 +68,9 @@ namespace CliAnything.WinCC.Modules.Nav
             int hitCount = m.All.Sum(p => p.Objects.Count(o => o.Kind == "hit"));
             data["variants"] = variants.Count; data["states"] = states; data["steps"] = steps; data["click_areas"] = hitCount; data["pages_reached"] = reachedPages.Count(n => m.C.Pages.Any(p => string.Equals(p.Picture, n, StringComparison.OrdinalIgnoreCase)));
             if (usedHits.Select(h => h.Split(':')[1]).Distinct().Count() < m.All.SelectMany(p => p.Objects.Where(o => o.Kind == "hit").Select(o => o.Name)).Distinct().Count()) bad.Add("some click areas are never reachable");
+            foreach (var jp in m.JumpPics)
+                foreach (var j in jp.Objects) if (!usedHits.Contains(jp.Name + ":" + j.Name)) bad.Add("jump area " + jp.Name + ":" + j.Name + " is never reachable");
+            data["jump_areas"] = m.JumpPics.Sum(p => p.Objects.Count);
             return bad;
         }
 
@@ -76,6 +81,20 @@ namespace CliAnything.WinCC.Modules.Nav
         {
             foreach (var p in new[] { m.Main, m.Get(s.W2), m.Get(s.W3) })
                 if (p != null) foreach (var o in p.Objects.Where(o => o.Kind == "hit")) yield return new KeyValuePair<Pic, Obj>(p, o);
+            // the content window only exists while a level-3 frame with sidebar is shown (WC keeps its last value otherwise)
+            if (m.Frames3.Any(f => string.Equals(f.Name, s.W3, StringComparison.OrdinalIgnoreCase)))
+                foreach (var jp in m.JumpPics.Where(p => string.Equals(p.Name, s.WC, StringComparison.OrdinalIgnoreCase)))
+                    foreach (var o in jp.Objects) yield return new KeyValuePair<Pic, Obj>(jp, o);
+        }
+
+        /// <summary>The content window follows the state tag when its PictureName has a dynamic dialog (contentFollowsState): the shown page is whatever the table says for the tag.</summary>
+        static void Follow(NavModel m, Variant v, State s)
+        {
+            var f3 = m.Frames3.FirstOrDefault(p => string.Equals(p.Name, s.W3, StringComparison.OrdinalIgnoreCase));
+            var w = f3 == null ? null : f3.WindowObj;
+            Table t;
+            if (w == null || !w.Dyns.TryGetValue("PictureName", out t)) return;
+            Load(m, v, s, 4, Convert.ToString(t.At(s.Tag)), false);
         }
 
         /// <summary>Puts a picture into a window (level 2 = Nav_Frame2, 3 = Nav_Frame3, 4 = Nav_Content) like the Runtime does.</summary>
@@ -160,6 +179,14 @@ namespace CliAnything.WinCC.Modules.Nav
                 string id = hit.Name.Substring("Nav_Hit_L2_".Length);
                 var side = c.Side(where.Station, id);
                 if (!string.Equals(s.W3, side != null ? side.Frame : c.EmptyL3, StringComparison.OrdinalIgnoreCase)) bad.Add(text + ": level-2 item " + id + " not shown");
+            }
+            else if (m.JumpPics.Contains(where))
+            {
+                var j = c.Jumps.First(x => x.Name == hit.Name && string.Equals(x.Picture, where.Name, StringComparison.OrdinalIgnoreCase));
+                var pg = c.FindPage(j.Station, j.L2, j.L3);
+                var f3 = m.Get(s.W3);
+                if (!string.Equals(s.WC, pg != null ? pg.Picture : c.EmptyContent, StringComparison.OrdinalIgnoreCase)) bad.Add(text + ": jump " + hit.Name + " did not show " + j.L3);
+                if (f3 == null || !On(f3.Find("Nav3_" + j.L3), "Index", s.Tag, 1)) bad.Add(text + ": jump " + hit.Name + ": " + j.L3 + " not highlighted");
             }
             else
             {

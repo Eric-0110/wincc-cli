@@ -43,6 +43,12 @@ namespace CliAnything.WinCC.Modules.Nav
 
     public sealed class Page { public string Station, L2, L3, Picture; }
 
+    /// <summary>
+    /// Click area inside a content page that shows another page of the same sidebar: a transparent rectangle (Rect, picture coordinates)
+    /// whose OnClick writes the target's code into the state tag; the content window follows the tag (contentFollowsState).
+    /// </summary>
+    public sealed class Jump { public string Picture, Name, Station, L2, L3; public int[] Rect; }
+
     public sealed class TextStyle { public string Font = "Microsoft YaHei"; public int Size = 16, AlignH, AlignV; public int? Color; }
 
     /// <summary>
@@ -75,6 +81,9 @@ namespace CliAnything.WinCC.Modules.Nav
         public List<Level3> L3 = new List<Level3>();
         public List<Sidebar> Sidebars = new List<Sidebar>();
         public List<Page> Pages = new List<Page>();
+        public List<Jump> Jumps = new List<Jump>();
+        /// <summary>Content window PictureName follows the state tag (dynamic dialog), so a page can switch to a sibling page by writing the tag.</summary>
+        public bool ContentFollows;
         public Overlay Dim;   // optional: dims of the popup overlay (Nav_Dim)
         public string Root;   // folder that relative paths (background image) refer to
 
@@ -150,6 +159,14 @@ namespace CliAnything.WinCC.Modules.Nav
                 c.Sidebars.Add(b);
             }
             foreach (var d in Rows(r, "pages")) c.Pages.Add(new Page { Station = S(d, "station"), L2 = S(d, "l2"), L3 = S(d, "l3"), Picture = S(d, "picture") });
+            if (r.ContainsKey("contentFollowsState")) c.ContentFollows = Convert.ToBoolean(r["contentFollowsState"], CultureInfo.InvariantCulture);
+            object jl;
+            if (r.TryGetValue("jumps", out jl) && jl is IEnumerable)
+                foreach (object o in (IEnumerable)jl)
+                {
+                    var d = (Dictionary<string, object>)o;
+                    c.Jumps.Add(new Jump { Picture = S(d, "picture"), Name = S(d, "name"), Rect = A(d, "rect", 4), Station = S(d, "station"), L2 = S(d, "l2"), L3 = S(d, "l3") });
+                }
             if (r.ContainsKey("overlay"))
             {
                 var ov = D(r, "overlay");
@@ -212,6 +229,20 @@ namespace CliAnything.WinCC.Modules.Nav
                 if (b == null) e.Add("page " + p.Picture + ": no sidebar for " + p.Station + "/" + p.L2 + " (add it to \"sidebars\")");
                 else if (!b.Items.Contains(p.L3)) e.Add("page " + p.Picture + ": " + p.L3 + " is not an item of " + b.Frame);
             }
+            if (Jumps.Count > 0 && !ContentFollows) e.Add("jumps need \"contentFollowsState\": true (the content window must follow the state tag)");
+            foreach (var j in Jumps)
+            {
+                string w = "jump " + j.Picture + ":" + j.Name;
+                var b = Side(j.Station, j.L2);
+                if (!j.Picture.EndsWith(".Pdl", StringComparison.OrdinalIgnoreCase)) e.Add(w + ": picture name must end with .Pdl");
+                if (string.IsNullOrWhiteSpace(j.Name)) e.Add(w + ": name is empty");
+                if (j.Rect[2] <= 0 || j.Rect[3] <= 0 || j.Rect[0] < 0 || j.Rect[1] < 0) e.Add(w + ": rect needs x,y >= 0 and w,h > 0");
+                if (b == null) { e.Add(w + ": no sidebar for " + j.Station + "/" + j.L2); continue; }
+                if (!b.Items.Contains(j.L3)) e.Add(w + ": target " + j.L3 + " is not an item of " + b.Frame);
+                if (!Pages.Any(p => p.Station == j.Station && p.L2 == j.L2 && string.Equals(p.Picture, j.Picture, StringComparison.OrdinalIgnoreCase)))
+                    e.Add(w + ": " + j.Picture + " is not a page of " + b.Frame + " (a jump only changes the page inside its own sidebar)");
+            }
+            Dup(e, "jump", Jumps.Select(j => j.Picture.ToLowerInvariant() + ":" + j.Name));
             if (!Stations.Any(s => s.Id == Initial)) e.Add("initial station " + Initial + " unknown");
             if (!Inside(L3Window, L2Window)) e.Add("layout: level3Window must lie inside level2Window");
             if (!Inside(ContentWindow, L3Window)) e.Add("layout: contentWindow must lie inside level3Window");

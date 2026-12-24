@@ -144,7 +144,18 @@ namespace CliAnything.WinCC.Utils
             Process p = Explorer();
             if (p == null) return null;
             var m = System.Text.RegularExpressions.Regex.Match(p.MainWindowTitle ?? "", @"([A-Za-z]:\\[^\[\]]*?\.mcp)", System.Text.RegularExpressions.RegexOptions.IgnoreCase);
-            return m.Success && File.Exists(m.Groups[1].Value.Trim()) ? m.Groups[1].Value.Trim() : null;
+            if (m.Success && File.Exists(m.Groups[1].Value.Trim()) && !string.Equals(Environment.GetEnvironmentVariable("WINCC_CLI_DETECT"), "manager", StringComparison.OrdinalIgnoreCase)) return m.Groups[1].Value.Trim();
+            // the title can be empty, shortened or in another form (UNC path, other language): ask the project manager, which knows the project
+            return WinccControl.ManagerProjectPath(10);
+        }
+
+        /// <summary>The Graphics Designer process died or the connection to it broke (RPC_S_CALL_FAILED, RPC_E_SERVERFAULT, RPC_E_DISCONNECTED, RPC_S_SERVER_UNAVAILABLE).</summary>
+        public static bool IsDesignerGone(Exception ex)
+        {
+            var c = ex as System.Runtime.InteropServices.COMException;
+            if (c == null) return false;
+            uint hr = (uint)c.ErrorCode;
+            return hr == 0x800706BEu || hr == 0x80010105u || hr == 0x80010108u || hr == 0x800706BAu || hr == 0x80080005u;   // the last one: a new Designer cannot start while the old one is still being torn down
         }
 
         /// <summary>WinCC install folder from the registry (HKLM\SOFTWARE\WOW6432Node\Siemens\WinCC\Setup Inst_Path) + \bin.</summary>

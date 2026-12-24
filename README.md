@@ -11,8 +11,8 @@
   <img alt="WinCC" src="https://img.shields.io/badge/WinCC-V8.1%20tested-00A3A3?style=flat-square&logo=siemens&logoColor=white">
   <img alt="Windows" src="https://img.shields.io/badge/Windows-10%20%7C%2011-0078D4?style=flat-square&logo=windows&logoColor=white">
   <img alt=".NET Framework" src="https://img.shields.io/badge/.NET%20Framework-4.x-512BD4?style=flat-square&logo=dotnet&logoColor=white">
-  <img alt="version" src="https://img.shields.io/badge/version-1.2.1-0B1E2E?style=flat-square">
-  <img alt="commands" src="https://img.shields.io/badge/commands-106-00C2B8?style=flat-square">
+  <img alt="version" src="https://img.shields.io/badge/version-1.2.2-0B1E2E?style=flat-square">
+  <img alt="commands" src="https://img.shields.io/badge/commands-110-00C2B8?style=flat-square">
   <img alt="AI agents" src="https://img.shields.io/badge/AI%20agents-ready-8A63D2?style=flat-square">
   <img alt="license" src="https://img.shields.io/badge/license-MIT-2EA043?style=flat-square">
 </p>
@@ -44,7 +44,7 @@
 
 <table>
   <tr>
-    <td align="center" width="25%"><h2>106</h2>条命令 · 17 个命令组</td>
+    <td align="center" width="25%"><h2>110</h2>条命令 · 17 个命令组</td>
     <td align="center" width="25%"><h2>0.3 s</h2>没有变化时的 apply / verify</td>
     <td align="center" width="25%"><h2>0</h2>默认的鼠标 / 键盘操作</td>
     <td align="center" width="25%"><h2>21 + 9</h2>离线自测 / 实机测试</td>
@@ -119,7 +119,7 @@
 | **graphiclist** | 图片文件夹或文件清单 → 图形列表；换图时只替换变了的图片 | `plan` `apply` `update` `verify` |
 | **text** | 画面上所有显示文字由简体转繁体（带词组修正） | `plan` `apply` `verify` |
 | **figma** | Figma 设计稿 → WinCC 画面；节点渲染、图层坐标、去掉图层重新合成 | `convert` `framework` `render` `layers` |
-| **picture** | 对象清单、多语言文字、真实渲染截图、备份 / 恢复、新建画面、替换嵌入图片、脚本审计 | `objects` `capture` `new` `restore` `scripts` |
+| **picture** | 对象清单、多语言文字、真实渲染截图、备份 / 恢复；**搭建画面**：新建（背景色）、加任意对象和 ActiveX 控件（趋势 / 报警）、批量改属性、挂 VBS 事件脚本、复制画面；脚本审计 | `objects` `capture` `new` `add-object` `set-props` `set-script` `clone` `restore` `scripts` |
 | **image** | 序列帧对齐、比较、重新合成、按钮三态图生成 | `align` `compare` `recompose` `button-states` |
 
 ### 工程数据
@@ -139,7 +139,7 @@
 | **project** | 从零新建工程、初始化、打开、彻底关闭；运行系统起始画面和窗口、语言增删、启动项 | `create` `init` `status` `start-picture` `language-add` `startup` |
 | **runtime** | 启动、停止、重启、截图；**一条命令实测**（设变量 → 读属性 → 截图 → 还原变量），读写变量 | `probe` `tag` `view` `restart` |
 
-<sub>还有 <code>seqbutton</code>（旧式脚本按钮）。全部 106 条命令和选项见<a href="docs/命令参考.md">命令参考</a>，会写入的命令都支持 <code>--dry-run</code>。</sub>
+<sub>还有 <code>seqbutton</code>（旧式脚本按钮）。全部 110 条命令和选项见<a href="docs/命令参考.md">命令参考</a>，会写入的命令都支持 <code>--dry-run</code>。</sub>
 
 <br>
 
@@ -672,7 +672,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File tests\live-test.ps1 -Project
 | 文档 | 内容 |
 |:--|:--|
 | [使用手册](docs/使用手册.md) | 每个模块、操作流程、配置字段、常见问题、备份恢复 |
-| [命令参考](docs/命令参考.md) | 全部 106 条命令和选项，由程序自动生成 |
+| [命令参考](docs/命令参考.md) | 全部 110 条命令和选项，由程序自动生成 |
 | [AGENTS.md](AGENTS.md) | 目录结构、快的用法、踩过的坑（人和 agent 都先读这个） |
 | [SKILL.md](skills/cli-anything-wincc/SKILL.md) | 给 agent 的规则和命令总览，可直接装成 Codex / Claude Code skill |
 | [WINCC.md](WINCC.md) | WinCC 自动化接口细节和实测结论 |

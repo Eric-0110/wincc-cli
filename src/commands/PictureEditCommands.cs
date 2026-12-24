@@ -16,8 +16,8 @@ namespace CliAnything.WinCC.Commands
     {
         public static void Register(Registry r)
         {
-            r.Add(new Command { Group = "picture", Name = "new", Usage = "<picture.Pdl>", Options = "size=,force", Mutating = true,
-                Summary = "Create an empty picture in GraCS (--size WxH, default the project screen size; --force overwrites)", Run = New });            r.Add(new Command { Group = "picture", Name = "set-image", Usage = "<picture.Pdl> <object> <png>", Mutating = true,
+            r.Add(new Command { Group = "picture", Name = "new", Usage = "<picture.Pdl>", Options = "size=,back=,force", Mutating = true,
+                Summary = "Create an empty picture in GraCS (--size WxH, default the project screen size; --back #RRGGBB background colour; --force overwrites)", Run = New });            r.Add(new Command { Group = "picture", Name = "set-image", Usage = "<picture.Pdl> <object> <png>", Mutating = true,
                 Summary = "Replace the embedded picture of a graphic object (e.g. a model image without a baked-in moving part)", Run = SetImage });
             r.Add(new Command { Group = "picture", Name = "restore", Usage = "[backup.Pdl]", Options = "as=", Mutating = true,
                 Summary = "Put a backup back into GraCS (current version backed up first); no argument: list backups", Run = Restore });
@@ -35,6 +35,8 @@ namespace CliAnything.WinCC.Commands
                 var p = a.Opt("size").ToLowerInvariant().Split('x');
                 if (p.Length != 2 || !int.TryParse(p[0], out w) || !int.TryParse(p[1], out h) || w < 1 || h < 1) throw new CliException("--size needs WxH, e.g. 1920x1080");
             }
+            int? back = null;
+            if (a.Opt("back") != null) { if (!PropValue.IsColor(a.Opt("back"))) throw new CliException("--back needs a colour like #0A0F1C"); back = PropValue.Color(a.Opt("back")); data["back"] = a.Opt("back"); }
             data["picture"] = picture; data["size"] = w + "x" + h;
             string target = Path.Combine(s.GracsDir, picture);
             if (File.Exists(target) && !a.Flag("force")) throw new CliException("picture exists: " + target + " (use --force to overwrite)");
@@ -45,13 +47,13 @@ namespace CliAnything.WinCC.Commands
                 File.Copy(target, keep, false);
                 data["previous_version"] = keep;
             }
-            CreatePicture(picture, w, h);
+            CreatePicture(picture, w, h, back);
             data["result"] = "created " + target;
             return 0;
         }
 
         /// <summary>New empty picture of w x h in the project's GraCS folder, saved by the Graphics Designer.</summary>
-        public static void CreatePicture(string picture, int w, int h)
+        public static void CreatePicture(string picture, int w, int h, int? backColor = null)
         {
             string target = Path.Combine(Backend.Settings.GracsDir, picture);
             Application app = Backend.Designer();
@@ -60,6 +62,7 @@ namespace CliAnything.WinCC.Commands
             {
                 d.Properties["Width"].value = w;
                 d.Properties["Height"].value = h;
+                if (backColor.HasValue) d.Properties["BackColor"].value = backColor.Value;
                 d.SaveAs(target);
             }
             finally { d.Close(); }

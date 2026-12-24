@@ -66,7 +66,10 @@ namespace CliAnything.WinCC.Core
             {
                 string name = Convert.ToString(o.ObjectName.value);
                 if (!string.IsNullOrEmpty(type) && !string.Equals(o.Type, type, StringComparison.OrdinalIgnoreCase)) continue;
-                string text = Convert.ToString(Prop(o, "Text"));
+                // ActiveX controls (trend, alarm ...) have hundreds of properties and no "Text": looking up a missing name makes the Designer
+                // enumerate them all, which is what crashed it on some controls
+                bool control = string.Equals(o.Type, "HMIActiveXControl", StringComparison.Ordinal);
+                string text = control ? null : Convert.ToString(Prop(o, "Text"));
                 if (rx != null && !rx.IsMatch(name) && !rx.IsMatch(text ?? "")) continue;
                 var row = new Dictionary<string, object> {
                     { "name", name }, { "type", o.Type }, { "left", Prop(o, "Left") }, { "top", Prop(o, "Top") },

@@ -25,13 +25,28 @@ namespace CliAnything.WinCC.Commands
             r.Add(new Command { Group = "picture", Name = "backup", Usage = "<picture.Pdl>", Summary = "Copy the saved PDL to backups\\picture", Run = Backup });
         }
 
+        /// <summary>Read-only access to a picture. When the Graphics Designer dies during the call (it does now and then) a new one is started and the read is repeated once.</summary>
         static T WithDocument<T>(string picture, Func<Document, T> f)
+        {
+            for (int attempt = 1; ; attempt++)
+            {
+                try { return WithDocumentOnce(picture, f); }
+                catch (System.Runtime.InteropServices.COMException ex)
+                {
+                    if (attempt >= 3 || !Backend.IsDesignerGone(ex)) throw;
+                    Console.WriteLine("the Graphics Designer stopped answering; reading again with a new one (attempt " + (attempt + 1) + ") ...");
+                    System.Threading.Thread.Sleep(3000);   // a new Designer cannot start while the old one is still being torn down
+                }
+            }
+        }
+
+        static T WithDocumentOnce<T>(string picture, Func<Document, T> f)
         {
             Application app = Backend.Designer();
             bool here;
             Document d = Backend.Open(app, picture, false, out here);
             try { return f(d); }
-            finally { if (here) d.Close(); }
+            finally { if (here) { try { d.Close(); } catch (System.Runtime.InteropServices.COMException) { } } }
         }
 
         static int List(Args a, Dictionary<string, object> data)

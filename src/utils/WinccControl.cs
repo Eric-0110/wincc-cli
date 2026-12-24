@@ -109,6 +109,41 @@ namespace CliAnything.WinCC.Utils
             return found;
         }
 
+        /// <summary>
+        /// The project the project manager has open, as a local path (null: none, or it does not answer within the time). The manager reports
+        /// the project through its share (\\HOST\WinCC_Project_Name\Name.mcp); the share's folder comes from the registry (no administrator rights).
+        /// </summary>
+        public static string ManagerProjectPath(int seconds)
+        {
+            try
+            {
+                string p = Timed(() => CurrentProjectPath(Organization()), seconds, "ask the project manager");
+                return p == null ? null : LocalPath(p);
+            }
+            catch (CliException) { return null; }
+            catch (COMException) { return null; }
+        }
+
+        static string LocalPath(string p)
+        {
+            if (File.Exists(p) && !p.StartsWith(@"\\", StringComparison.Ordinal)) return p;
+            if (p.StartsWith(@"\\", StringComparison.Ordinal))
+            {
+                string[] part = p.Substring(2).Split(new[] { '\\' }, 3);   // host, share, rest
+                if (part.Length == 3)
+                    using (var k = Microsoft.Win32.Registry.LocalMachine.OpenSubKey(@"SYSTEM\CurrentControlSet\Services\LanmanServer\Shares"))
+                    {
+                        object v = k == null ? null : k.GetValue(part[1]);
+                        var kv = v as string[];
+                        if (kv != null)
+                            foreach (string item in kv)
+                                if (item.StartsWith("Path=", StringComparison.OrdinalIgnoreCase)) { string local = Path.Combine(item.Substring(5), part[2]); if (File.Exists(local)) return local; }
+                    }
+                if (File.Exists(p)) return p;   // reachable through the share: still usable for most commands
+            }
+            return null;
+        }
+
         static CCPROJECTMGRLib.ICCProjectOrganization2 Organization()
         {
             return (CCPROJECTMGRLib.ICCProjectOrganization2)Activator.CreateInstance(Type.GetTypeFromProgID("WinCC.ProjectOrganization.1", true));
@@ -169,17 +204,20 @@ namespace CliAnything.WinCC.Utils
         /// Designer a person opened (with a window) gets the normal close request. Callers check for unsaved pictures first.
         /// Returns the number of windowless Designers ended.
         /// </summary>
-        public static int QuitDesigner(int seconds)
+        public static int QuitDesigner(int seconds) { return QuitDesigner(seconds, false); }
+
+        /// <summary>force: also a Designer with a window is ended, unsaved pictures are lost.</summary>
+        public static int QuitDesigner(int seconds, bool force)
         {
             int ended = 0;
             foreach (var p in Process.GetProcessesByName("Grafexe"))
             {
                 p.Refresh();
-                if (p.MainWindowHandle == IntPtr.Zero) { try { p.Kill(); p.WaitForExit(10000); ended++; } catch (InvalidOperationException) { } catch (System.ComponentModel.Win32Exception) { } }
+                if (force || p.MainWindowHandle == IntPtr.Zero) { try { p.Kill(); p.WaitForExit(10000); ended++; } catch (InvalidOperationException) { } catch (System.ComponentModel.Win32Exception) { } }
                 else p.CloseMainWindow();
             }
             WaitGone("Grafexe", seconds);
-            foreach (var p in Process.GetProcessesByName("Grafexe")) { p.Refresh(); if (p.MainWindowHandle == IntPtr.Zero) { try { p.Kill(); p.WaitForExit(10000); ended++; } catch (InvalidOperationException) { } catch (System.ComponentModel.Win32Exception) { } } }
+            foreach (var p in Process.GetProcessesByName("Grafexe")) { p.Refresh(); if (force || p.MainWindowHandle == IntPtr.Zero) { try { p.Kill(); p.WaitForExit(10000); ended++; } catch (InvalidOperationException) { } catch (System.ComponentModel.Win32Exception) { } } }
             return ended;
         }
         /// <summary>

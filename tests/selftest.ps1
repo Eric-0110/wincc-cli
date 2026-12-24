@@ -96,7 +96,24 @@ Check 'picture new (dry run)' { $r = J @('--project', $p, 'picture', 'new', 'sta
     $r = J @('--project', $p, 'project', 'language-add', 'abc'); Assert ($r.Code -eq 1 -and $r.J.error.message -match 'language id') $r.J.error.message
     $r = J @('--project', $p, 'project', 'startup', 'script', 'maybe'); Assert ($r.Code -eq 1 -and $r.J.error.message -match 'on or off') $r.J.error.message
   }
-  Check 'runtime click / probe --click / --type are refused without --ui' {
+    Check 'picture add-object / set-props / set-script / clone / new --back: argument checks before WinCC is touched' {
+    $r = J @('--project', $p, 'picture', 'add-object', 'x.Pdl', 'text', 'bad name'); Assert ($r.Code -eq 1 -and $r.J.error.message -match 'object name') $r.J.error.message
+    $r = J @('--project', $p, 'picture', 'add-object', 'x.Pdl', 'gizmo', 'o1'); Assert ($r.Code -eq 1 -and $r.J.error.message -match 'unknown type') $r.J.error.message
+    $r = J @('--project', $p, 'picture', 'add-object', 'x.Pdl', 'text', 'o1', '--rect', '1,2,3'); Assert ($r.Code -eq 1 -and $r.J.error.message -match '--rect') $r.J.error.message
+    $r = J @('--project', $p, 'picture', 'add-object', 'x.Pdl', 'text', 'o1', '--set', 'NoEquals'); Assert ($r.Code -eq 1 -and $r.J.error.message -match 'Property=value') $r.J.error.message
+    $r = J @('--project', $p, 'picture', 'add-object', 'x.Pdl', 'text', 'o1', '--trend', 'a=b'); Assert ($r.Code -eq 1 -and $r.J.error.message -match 'trend / alarm') $r.J.error.message
+    $r = J @('--project', $p, 'picture', 'add-object', 'x.Pdl', 'Not.Registered.Control', 'o1'); Assert ($r.Code -eq 1 -and $r.J.error.message -match 'not registered') $r.J.error.message
+    $r = J @('--project', $p, 'picture', 'set-props', 'x.Pdl', '--set', 'A=1'); Assert ($r.Code -eq 1 -and $r.J.error.message -match '--match') $r.J.error.message
+    $r = J @('--project', $p, 'picture', 'set-props', 'x.Pdl', '--match', 'a*'); Assert ($r.Code -eq 1 -and $r.J.error.message -match '--set') $r.J.error.message
+    $r = J @('--project', $p, 'picture', 'set-script', 'x.Pdl', 'o1', 'OnClick'); Assert ($r.Code -eq 1 -and $r.J.error.message -match '--file') $r.J.error.message
+    $r = J @('--project', $p, 'picture', 'set-script', 'x.Pdl', 'o1', 'OnClick', '--code', 'x=1', '--replace', '--add'); Assert ($r.Code -eq 1 -and $r.J.error.message -match 'exclude') $r.J.error.message
+    $r = J @('--project', $p, 'picture', 'clone', 'a.Pdl', 'a.Pdl'); Assert ($r.Code -eq 1 -and ($r.J.error.message -match 'same|not found')) $r.J.error.message
+    $r = J @('--project', $p, 'picture', 'clone', 'a.Pdl', 'b.Pdl', '--rename', 'noequals'); Assert ($r.Code -eq 1 -and $r.J.error.message -match 'old=new') $r.J.error.message
+    $r = J @('--project', $p, 'picture', 'new', 'n1', '--back', 'red', '--dry-run'); Assert ($r.Code -eq 1 -and $r.J.error.message -match '#0A0F1C') $r.J.error.message
+    $r = J @('--project', $p, 'picture', 'new', 'n1', '--back', '#0A0F1C', '--dry-run'); Assert ($r.Code -eq 0 -and $r.J.data.back -eq '#0A0F1C') "exit $($r.Code)"
+    $h = & $cli project restart-designer --help; Assert (($h -join ' ') -match '--force') 'restart-designer has no --force'
+  }
+Check 'runtime click / probe --click / --type are refused without --ui' {
     $r = J @('--project', $p, 'runtime', 'click', '10', '10'); Assert ($r.Code -eq 1 -and $r.J.error.message -match 'refused by default') $r.J.error.message
     $r = J @('--project', $p, 'runtime', 'probe', '--click', '10,10'); Assert ($r.Code -eq 1 -and $r.J.error.message -match 'refused by default') $r.J.error.message
     $r = J @('--project', $p, 'runtime', 'probe', '--type', 'x'); Assert ($r.Code -eq 1 -and $r.J.error.message -match 'refused by default') $r.J.error.message

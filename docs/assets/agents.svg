@@ -55,7 +55,7 @@
     <circle cx="822" cy="270" r="130" fill="url(#glow)"/>
     <g filter="url(#sh)"><rect x="712" y="196" width="220" height="148" rx="18" fill="url(#hub)" stroke="#00A3A3"/></g>
     <text x="822" y="250" text-anchor="middle" font-family="Cascadia Code, Consolas, SFMono-Regular, Menlo, monospace" font-size="28" font-weight="700" fill="#F2F7FB">wincc<tspan fill="#00C2B8">-cli</tspan></text>
-    <text x="822" y="280" text-anchor="middle" font-size="13" fill="#C9D6E2">106 条命令 · 17 组</text>
+    <text x="822" y="280" text-anchor="middle" font-size="13" fill="#C9D6E2">110 条命令 · 17 组</text>
     <text x="822" y="304" text-anchor="middle" font-family="Cascadia Code, Consolas, monospace" font-size="11" fill="#5E7489">--json · --dry-run · --project</text>
     <text x="822" y="324" text-anchor="middle" font-family="Cascadia Code, Consolas, monospace" font-size="11" fill="#5E7489">commands → 工具清单</text>
     <text x="712" y="388" font-size="12" fill="#7F95AA">每条命令输出一个 JSON 对象</text>

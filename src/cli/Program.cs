@@ -9,7 +9,7 @@ namespace CliAnything.WinCC.Cli
 {
     public static class Program
     {
-        public const string Version = "1.2.1";
+        public const string Version = "1.2.2";
         public static bool DryRun;
         public static readonly Registry Registry = new Registry();
 
@@ -104,10 +104,8 @@ namespace CliAnything.WinCC.Cli
         /// </summary>
         static Exception DesignerGone(Exception ex)
         {
-            var c = ex as System.Runtime.InteropServices.COMException;
-            if (c == null) return null;
-            uint hr = (uint)c.ErrorCode;
-            if (hr != 0x800706BEu && hr != 0x80010105u && hr != 0x80010108u && hr != 0x800706BAu) return null;
+            if (!Utils.Backend.IsDesignerGone(ex)) return null;
+            uint hr = (uint)((System.Runtime.InteropServices.COMException)ex).ErrorCode;
             return new CliException("the Graphics Designer stopped answering (0x" + hr.ToString("X8") + "): it crashed or was ended during the call. The step that failed saved nothing; run the command again (a new Designer starts). The hidden Designer crashes now and then (heap corruption in ntdll, seen most with pictures that contain WinCC ActiveX controls such as the trend / alarm control).");
         }
 

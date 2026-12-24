@@ -1,5 +1,17 @@
 # Changelog
 
+## 1.2.2 — 2026-12-24
+From a test on a real project (55 pictures, 1197 tags): defects fixed, and the missing picture building blocks added.
+- **`picture add-object <pic> <type> <name>`**: any object (`text rect roundrect ellipse line polyline polygon iofield button bar graphic status`, or any `HMI...` type) **and ActiveX controls** (`trend alarm table functiontrend`, or a ProgID). `--rect x,y,w,h`, `--set "Prop=value;Prop=#RRGGBB"` (value typed by the property: colour, yes / no, number, text), `--trend "Name=Tag,#color,width,dash;..."` (online trend control), `--columns Time,Text1` (alarm control). Checks everything first, nothing is saved when one value is wrong. Why this was missing: `AddHMIObject` cannot create a control (E_FAIL); the interface is `AddActiveXControl`, and only on a picture opened as "visible" type.
+- **`picture set-props <pic> --match <name pattern> [--type T] --set "..."`**: change properties of many objects (regex, or `btn_*` / `?` style), all objects and values are checked first; a failure puts everything back.
+- **`picture set-script <pic> <object> <event> --file x.vbs | --code "..."`** (`--replace` / `--add`): attach a VBS action to an event; compiled before saving. (The late-bound COM way fails because the event name property is `EventName`, not `Name`; the tool uses the type library.)
+- **`picture clone <src> <new> [--rename old=new] [--force]`** and **`picture new --back #RRGGBB`**.
+- **`project restart-designer --force`**: ends the Graphics Designer although pictures are unsaved (they are listed as `discarded`).
+- **Project detection when WinCC Explorer has the project open**: if the window title does not show a usable path (empty, shortened, UNC, other language), the project manager is asked (the share path is turned into the local folder through the registry, no administrator rights). `WINCC_CLI_DETECT=manager` forces that way.
+- **Read-only picture commands survive a Graphics Designer crash**: up to three attempts with a new Designer (3 s apart) instead of an error.
+- `picture objects`: no property lookup of the missing `Text` on ActiveX controls (a miss makes the Designer enumerate all 200+ properties of the control).
+- Self test 24 checks (+ argument checks of the new commands).
+
 ## 1.2.1 — 2026-12-24
 Fixes found while building a dynamic screen designed by an AI on a scratch project.
 - `button`: offline test and `apply` accept **native pairs without slice graphics** in every start state (`initial` 0 / 2 / 4); before, the test compared the look with graphic-list indexes and aborted `apply` with 27 false failures.

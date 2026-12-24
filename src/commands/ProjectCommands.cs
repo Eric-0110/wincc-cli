@@ -13,7 +13,7 @@ namespace CliAnything.WinCC.Commands
         {
             r.Group("project", "WinCC project: status, open in WinCC Explorer");
             r.Add(new Command { Group = "project", Name = "status", Summary = "Explorer / activation / Designer / Runtime state, languages, counts (read-only, cheap)", Run = Status });
-            r.Add(new Command { Group = "project", Name = "restart-designer", Mutating = true, Summary = "Close the Graphics Designer (refuses with unsaved pictures); needed after new GraCS folders / graphic lists", Run = RestartDesigner });
+            r.Add(new Command { Group = "project", Name = "restart-designer", Options = "force", Mutating = true, Summary = "Close the Graphics Designer (refuses with unsaved pictures unless --force, which discards them); needed after new GraCS folders / graphic lists", Run = RestartDesigner });
             r.Add(new Command { Group = "project", Name = "close", Options = "timeout=,force", Mutating = true,
                 Summary = "Close WinCC completely like bin\\Reset_WinCC.vbs (CCCleaner -terminate): Runtime, Designer, Explorer; refuses with unsaved pictures", Run = Close });
             r.Add(new Command { Group = "project", Name = "open", Summary = "Open the project in WinCC Explorer (no Runtime activation) and wait", Options = "timeout=", Run = Open });
@@ -206,9 +206,10 @@ namespace CliAnything.WinCC.Commands
             }
             System.Runtime.InteropServices.Marshal.FinalReleaseComObject(app);
             data["documents"] = open;
-            if (dirty.Count > 0) throw new CliException("unsaved pictures in the Graphics Designer: " + string.Join(", ", dirty) + " (save or close them first)");
+            if (dirty.Count > 0 && !a.Flag("force")) throw new CliException("unsaved pictures in the Graphics Designer: " + string.Join(", ", dirty) + " (save or close them first, or add --force to discard them)");
+            if (dirty.Count > 0) data["discarded"] = dirty.Cast<object>().ToList();
             if (Program.DryRun) { data["result"] = "would close the Graphics Designer"; return 0; }
-            data["killed_windowless"] = WinccControl.QuitDesigner(20);   // windowless (COM-started) Designer: ended at once; with a window: close request
+            data["ended"] = WinccControl.QuitDesigner(20, a.Flag("force"));   // windowless (COM-started) Designer: ended at once; with a window: close request
             data["result"] = System.Diagnostics.Process.GetProcessesByName("Grafexe").Length == 0 ? "closed (starts again on next picture command)" : "still running";
             return System.Diagnostics.Process.GetProcessesByName("Grafexe").Length == 0 ? 0 : 1;
         }

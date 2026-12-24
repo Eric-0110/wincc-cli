@@ -275,10 +275,13 @@ namespace CliAnything.WinCC.Modules.Buttons
             foreach (var g in c.Groups.Where(x => !x.Programs))
             {
                 Func<int, int, object> look = (i, code) => g.Native ? Rules.NativeBack(g, i).At(code) : Rules.Index(g, i).At(code);
-                object on = g.Native ? (object)g.OnBack : 1, off = g.Native ? (object)g.OffBack : 0;
+                // looks: slice buttons show a graphic-list index (0 normal, 1 selected, 2 disabled), native buttons a back colour
+                object on = g.Native ? (object)g.OnBack : 1, off = g.Native ? (object)g.OffBack : 0, dis = g.Native ? (object)g.DisBack : 2;
+                // resting look of button i in a resting code: pair = disabled when done; select / toggle = selected / on; else normal
+                Func<int, int, object> rest = (i, code) => g.Kind == "pair" ? (code == 2 * i || code == GroupSpec.Blocked ? dis : off) : (g.Kind == "select" || g.Kind == "toggle") && i == code ? on : off;
                 Func<int, string> show = code => string.Join(" ", Enumerable.Range(1, g.N).Select(i => g.Buttons[i - 1].Key + "=" + Table.Fmt(look(i, code))));
                 Action<string, bool> check = (what, ok) => { if (!ok) bad.Add(g.Id + ": " + what); };
-                for (int i = 1; i <= g.N; i++) check("start: " + show(g.Initial), Table.Fmt(look(i, g.Initial)) == Table.Fmt((g.Kind == "select" || g.Kind == "toggle") && i == g.Initial ? on : off));
+                for (int i = 1; i <= g.N; i++) check("start: " + show(g.Initial), Table.Fmt(look(i, g.Initial)) == Table.Fmt(rest(i, g.Initial)));
                 var seen = new HashSet<int> { g.Initial }; var queue = new Queue<int>(); queue.Enqueue(g.Initial);
                 var reachedDisabled = new HashSet<int>();
                 while (queue.Count > 0)
@@ -308,8 +311,8 @@ namespace CliAnything.WinCC.Modules.Buttons
                             if (!enabled) { check(at + ": a disabled button changed the state", after == code); continue; }
                             if (g.Kind == "pair")
                             {
-                                check(at + ": not disabled after release", Table.Fmt(look(i, after)) == "2" && !(bool)Rules.Operation(g, i).At(after));
-                                for (int j = 1; j <= g.N; j++) if (j != i) check(at + ": partner not available after release", Table.Fmt(look(j, after)) == "0" && (bool)Rules.Operation(g, j).At(after));
+                                check(at + ": not disabled after release", Table.Fmt(look(i, after)) == Table.Fmt(dis) && !(bool)Rules.Operation(g, i).At(after));
+                                for (int j = 1; j <= g.N; j++) if (j != i) check(at + ": partner not available after release", Table.Fmt(look(j, after)) == Table.Fmt(off) && (bool)Rules.Operation(g, j).At(after));
                                 reachedDisabled.Add(i);
                             }
                             else for (int j = 1; j <= g.N; j++)

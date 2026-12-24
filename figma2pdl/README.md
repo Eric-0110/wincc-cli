@@ -38,7 +38,7 @@ cd <wincc-cli>\figma2pdl
 
 ## 输出（`work\<fileKey>_<nodeId>\`）
 - `.Pdl` 写入工程 `GraCS`（或 `-OutDir`），保存后自动重开核对对象数。
-- `figma.png`（Figma 官方渲染）、`wincc.png`（Graphics Designer 真实渲染截图）、`compare.png`（并排 + 差异热图）、`report.md`（相似度、映射统计、警告）、`plan.json`（中间映射）。
+- `figma.png`（Figma 官方渲染）、`wincc.png`（Graphics Designer 真实渲染：默认走 EMF 导出，不显示也不截取任何窗口，嵌入图片的透明通道会丢；环境变量 `FIGMA2PDL_CAPTURE=window` 改回屏幕截图）、`compare.png`（并排 + 差异热图）、`report.md`（相似度、映射统计、警告）、`plan.json`（中间映射）。
 - 每个 WinCC 对象的 `UserData` = `figma:<节点ID>`，便于以后按 Figma 节点增量同步。
 
 ## 映射规则

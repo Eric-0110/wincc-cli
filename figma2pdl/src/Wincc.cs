@@ -31,6 +31,26 @@ namespace Figma2Pdl
 
         /// <summary>Do not restore the hidden state on Dispose (user asked to see the picture).</summary>
         public void KeepVisible() { visibilityChanged = false; }
+        /// <summary>The Designer was visible when the session started (a person may be working in it).</summary>
+        public bool WasVisible { get { return restoreVisible; } }
+
+        /// <summary>
+        /// Closes never-saved canvases ("NewPdl1" ...) an aborted earlier run left in a hidden Designer (a later Documents.Add can hang on
+        /// them). Only when the Designer was hidden: nobody draws in it. Returns their names.
+        /// </summary>
+        public List<string> CloseStaleCanvases()
+        {
+            var closed = new List<string>();
+            if (restoreVisible) return closed;
+            var docs = new List<Document>(); foreach (Document d in App.Documents) docs.Add(d);
+            foreach (Document d in docs)
+            {
+                string name = null; try { name = d.Name; } catch (COMException) { continue; }
+                if (!System.Text.RegularExpressions.Regex.IsMatch(name ?? "", @"^NewPdl\d+$")) continue;
+                try { d.Close(); closed.Add(name); } catch (Exception) { }
+            }
+            return closed;
+        }
         public string ProjectFile { get { return App.ProjectName; } }
         public string GraCS { get { return App.ApplicationDataPath; } }
         public int DataLanguage { get { return App.CurrentDataLanguage; } }

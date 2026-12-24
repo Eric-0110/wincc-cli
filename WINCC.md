@@ -220,3 +220,10 @@ picture capture B-Overview.Pdl                                      # 真实渲�
 - 用户 ASO（`ENUM_USERINFO2`）：key `[ID]`，`Create(ref 记录, 0)`，16 个字段，权限（`PW_PERM`）不会自动建。
 - OLE DB（`WinCCOLEDBProvider.1`，Catalog `<DSN>R`）：报警视图 `ALARMVIEW:Select * FROM ALGSHORTTERMARCHIVE` 能连上并返回完整列；报警 / 变量记录的运行系统组件（`msrt` / `pdert`）要先在启动项里打开才有数据。
 - **别在 Explorer 开着时调 `CloseProject2`，更别强杀 Explorer 后再调（12-22 实测）**：Explorer 还开着时 `CloseProject2("…", 16, 0, mcp)` 一直不返回（等了 2 分钟以上）；用 `Process.Kill` 结束 Explorer 后再调也不返回，之后 `CCProjectMgr`（系统服务）整体卡住，新启动的 Explorer 一直没有窗口，`project open` 超时。非管理员既不能结束也不能重启这个服务，只能管理员运行 `bin\Reset_WinCC.vbs`（CCCleaner -terminate）或重启电脑。所以 `project close` 仍走“反激活 → 关 Explorer 主窗口 → 应答退出确认框（按控件 ID 发消息，不用坐标、不动鼠标）”；`CloseProject2` 只用于“Explorer 已自己退出”的残留工程。
+
+## 21. 1.2.1 实测要点（12-23 / 12-24）
+- **无窗口的图形编辑器**：用 COM 启动的 `Grafexe.exe` 没有主窗口（`MainWindowHandle` = 0），`CloseMainWindow` 对它无效；项目管理器关闭时要等它约 2 分钟才退出。直接结束进程即可（写入命令都在最后才保存，不会丢数据；有未保存画面时先拒绝）。取消激活返回时 `PdlRt` 还没退出，要先等它。
+- **EMF 导出**：`Document.Export(hmiImportExportTypeEMF, 路径)` 不需要显示窗口，用 GDI+ `Metafile` 画成 PNG 即可得到编辑器的真实渲染。注意：①嵌入 PNG 的透明通道丢失（背后是黑色）；②编辑器会把 `Visible = False` 和 `Transparency = 100` 的对象也画出来，要先删；③组内对象不能直接 `Delete()`（E_FAIL），先 `GroupedHMIObjects.Remove(名字)` 移出每一层组再删；④想用 `PicUseTransColor` = 黑色补回图标透明：试了一次，编辑器崩溃（`0x800706BE`），但那段时间编辑器本来就在频繁崩溃，原因未确认，没有采用。
+- **ActiveX 控件**：`HMIObjects.AddActiveXControl(名字, ProgID)` 只能在“可见类型”打开的画面里用（`hmiOpenDocumentTypeVisible`；编辑器本身仍然隐藏），否则 `RPC_E_SERVERFAULT`。趋势控件 `CCAxOnlineTrendControl.AxOnlineTrendControl` 有 212 个属性，报警控件 `CCAxAlarmControl.AxAlarmControl` 232 个；多条曲线 / 多列都是“设 `…Index` 再读写当前项”的写法（`TrendAdd`、`TrendIndex`、`MessageColumnAdd` 等）。在线变量数据源是 `Var2TagProvider`（`{A3F69593-8AB0-11D2-A440-00A0C9DBB64E}`，`TrendProvider = 2`）。加入这类控件后，隐藏的编辑器崩溃明显变多（当天 13:48 到 15:13 之间记录到 10 次 `Grafexe.exe` 崩溃，异常码 `0xc0000374` 堆损坏为主，多发生在加控件之后；因果没有单独验证）。
+- **激活状态**：工程显示“已激活”但 `PdlRt` 已经没了（编辑器崩溃牵连、手动关了运行系统）时，再次激活报 `0x80046113`，先取消激活。
+- **运行系统缩放**：窗口比画面大时 `PdlRt` 按 1:1 显示，起始画面从客户区原点开始；对象模型里的 `Zoom` 是比例（1 = 100%）。

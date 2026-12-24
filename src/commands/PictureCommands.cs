@@ -20,7 +20,7 @@ namespace CliAnything.WinCC.Commands
             r.Add(new Command { Group = "picture", Name = "objects", Usage = "<picture.Pdl>", Options = "match=,type=,props=,limit=,scripts",
                 Summary = "Objects (geometry, visibility, text, group); --match regex on name/text, --props extra properties, --scripts events/dynamics", Run = Objects });
             r.Add(new Command { Group = "picture", Name = "texts", Usage = "<picture.Pdl>", Options = "lang=,cjk", Summary = "Per-language object texts (--lang 2052, --cjk only CJK)", Run = Texts });
-            r.Add(new Command { Group = "picture", Name = "capture", Usage = "<picture.Pdl>", Options = "out=,transparent=",
+            r.Add(new Command { Group = "picture", Name = "capture", Usage = "<picture.Pdl>", Options = "out=,transparent=,window",
                 Summary = "Render with the real Graphics Designer (temporary copy) to PNG and verify the file; --transparent a,b renders those objects invisible", Run = Capture });
             r.Add(new Command { Group = "picture", Name = "backup", Usage = "<picture.Pdl>", Summary = "Copy the saved PDL to backups\\picture", Run = Backup });
         }
@@ -74,7 +74,8 @@ namespace CliAnything.WinCC.Commands
             string png = Path.GetFullPath(a.Opt("out") ?? Path.Combine(Backend.Settings.WorkDir, @"captures\" + Path.GetFileNameWithoutExtension(picture) + "_" + DateTime.Now.ToString("yyyyMMdd_HHmmss") + ".png"));
             Directory.CreateDirectory(Path.GetDirectoryName(png));
             string copy = a.Opt("transparent") == null ? null : TransparentCopy(picture, a.Opt("transparent").Split(new[] { ',' }, StringSplitOptions.RemoveEmptyEntries));
-            try { data["method"] = Figma2Pdl.PdlWriter.Capture(copy ?? src, png, size[0], size[1]); }
+            // default: EMF export through the Designer COM interface (no window); --window: old screen capture of the shown Designer
+            try { data["method"] = a.Flag("window") ? Figma2Pdl.PdlWriter.CaptureWindow(copy ?? src, png, size[0], size[1]) : Figma2Pdl.PdlWriter.CaptureEmf(copy ?? src, png, size[0], size[1]); }
             finally { if (copy != null) foreach (string f in new[] { copy, Path.ChangeExtension(copy, ".sav") }) if (File.Exists(f)) File.Delete(f); }
             byte[] head = new byte[8];
             using (var fs = File.OpenRead(png)) fs.Read(head, 0, 8);

@@ -189,10 +189,22 @@ namespace CliAnything.WinCC.Utils
             return Path.IsPathRooted(path) ? path : Path.GetFullPath(Path.Combine(Settings.DataDir, path));
         }
 
+        /// <summary>
+        /// --config value of any module: relative to &lt;project&gt;\.wincc\ (e.g. configs\button-b.json, placeholders allowed); when that file does
+        /// not exist, a path relative to configs\ is accepted too (e.g. button-b.json).
+        /// </summary>
+        public static string ConfigOption(string opt)
+        {
+            string p = DataPath(opt);
+            if (File.Exists(p) || Path.IsPathRooted(Expand(opt))) return p;
+            string q = Path.GetFullPath(Path.Combine(Settings.ConfigsDir, Expand(opt)));
+            return File.Exists(q) ? q : p;
+        }
+
         /// <summary>Module config: --config override, else &lt;project&gt;\.wincc\configs\&lt;module&gt;.json.</summary>
         public static string ConfigPath(string module, Args a)
         {
-            string p = a.Opt("config") != null ? DataPath(a.Opt("config")) : Path.Combine(Settings.ConfigsDir, module + ".json");
+            string p = a.Opt("config") != null ? ConfigOption(a.Opt("config")) : Path.Combine(Settings.ConfigsDir, module + ".json");
             if (!File.Exists(p)) throw new CliException("config not found: " + p + (a.Opt("config") == null ? " (create it, or copy templates\\configs\\" + module + ".json from the CLI; 'project init' sets up .wincc)" : ""));
             return p;
         }

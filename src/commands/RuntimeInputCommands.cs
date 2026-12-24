@@ -90,7 +90,7 @@ namespace CliAnything.WinCC.Commands
         {
             RECT c;
             GetClientRect(hwnd, out c);
-            int[] r = crop == null ? new[] { 0, 0, (int)Math.Floor(c.R / zoom), (int)Math.Floor(c.B / zoom) } : crop.Split( ).Select(s => int.Parse(s.Trim(), CultureInfo.InvariantCulture)).ToArray();
+            int[] r = crop == null ? new[] { 0, 0, (int)Math.Floor(c.R / zoom), (int)Math.Floor(c.B / zoom) } : crop.Split(',').Select(s => int.Parse(s.Trim(), CultureInfo.InvariantCulture)).ToArray();
             if (r.Length != 4) throw new CliException("--crop needs x,y,w,h");
             using (var raw = new Bitmap(c.R, c.B, PixelFormat.Format32bppArgb))
             {
@@ -119,7 +119,11 @@ namespace CliAnything.WinCC.Commands
         static int View(Args a, Dictionary<string, object> data)
         {
             string png = Out(a, "runtime_view");
-            data["client"] = Capture(Window(), PictureSize(a), png);
+            IntPtr hwnd = Window(); Size pic = PictureSize(a);
+            // the Runtime shows the start picture at its own zoom from the client origin (1:1 in a larger window, or fitted): crop that area
+            double zoom = RuntimeProbeCommands.CurrentZoom();
+            if (zoom > 0) { CaptureCrop(hwnd, zoom, png, "0,0," + pic.Width.ToString(CultureInfo.InvariantCulture) + "," + pic.Height.ToString(CultureInfo.InvariantCulture)); data["zoom"] = zoom; }
+            else { data["client"] = Capture(hwnd, pic, png); data["zoom"] = "unknown: the whole client area was scaled to " + pic.Width + "x" + pic.Height; }
             data["png"] = png;
             return 0;
         }
@@ -132,7 +136,8 @@ namespace CliAnything.WinCC.Commands
             Size pic = PictureSize(a);
             RECT c;
             GetClientRect(hwnd, out c);
-            double z = Math.Min((double)c.R / pic.Width, (double)c.B / pic.Height);   // the Runtime keeps the aspect ratio
+            double z = RuntimeProbeCommands.CurrentZoom();   // zoom the Runtime really uses (1:1 in a larger window, or fitted)
+            if (z <= 0) z = Math.Min((double)c.R / pic.Width, (double)c.B / pic.Height);   // fallback: fitted, aspect ratio kept
             var pt = new POINT { X = (int)Math.Round(x * z), Y = (int)Math.Round(y * z) };
             ClientToScreen(hwnd, ref pt);
             data["screen"] = pt.X + "," + pt.Y;

@@ -208,12 +208,7 @@ namespace CliAnything.WinCC.Commands
             data["documents"] = open;
             if (dirty.Count > 0) throw new CliException("unsaved pictures in the Graphics Designer: " + string.Join(", ", dirty) + " (save or close them first)");
             if (Program.DryRun) { data["result"] = "would close the Graphics Designer"; return 0; }
-            foreach (var p in procs) p.CloseMainWindow();
-            DateTime end = DateTime.Now.AddSeconds(20);
-            while (DateTime.Now < end && System.Diagnostics.Process.GetProcessesByName("Grafexe").Length > 0) System.Threading.Thread.Sleep(1000);
-            var left = System.Diagnostics.Process.GetProcessesByName("Grafexe");
-            foreach (var p in left) { p.Refresh(); if (p.MainWindowHandle == IntPtr.Zero) { p.Kill(); p.WaitForExit(10000); } }
-            data["killed_windowless"] = left.Length;
+            data["killed_windowless"] = WinccControl.QuitDesigner(20);   // windowless (COM-started) Designer: ended at once; with a window: close request
             data["result"] = System.Diagnostics.Process.GetProcessesByName("Grafexe").Length == 0 ? "closed (starts again on next picture command)" : "still running";
             return System.Diagnostics.Process.GetProcessesByName("Grafexe").Length == 0 ? 0 : 1;
         }

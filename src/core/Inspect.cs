@@ -74,7 +74,8 @@ namespace CliAnything.WinCC.Core
                 if (!string.IsNullOrEmpty(text)) row["text"] = text;
                 string g;
                 if (parents.TryGetValue(name, out g)) row["group"] = g;
-                foreach (string p in props ?? new string[0]) row[p] = Prop(o, p);
+                // a requested property that only differs in case from a fixed column (Text / text, Visible / visible) fills that column: no duplicate keys
+                foreach (string p in props ?? new string[0]) row[row.Keys.FirstOrDefault(k => string.Equals(k, p, StringComparison.OrdinalIgnoreCase)) ?? p] = Prop(o, p);
                 if (scripts) { row["actions"] = Actions(o); row["dynamics"] = Dynamics(o); }
                 list.Add(row);
                 if (limit > 0 && list.Count >= limit) break;

@@ -60,7 +60,16 @@ namespace CliAnything.WinCC.Commands
         {
             int t = a.Int("timeout", 120);
             if (Program.DryRun) { data["result"] = "would activate " + Backend.Settings.Mcp; return 0; }
-            if (WinccControl.IsActivated(30) && Pdl() != null) { data["result"] = "already running"; return 0; }
+            if (WinccControl.IsActivated(30))
+            {
+                if (Pdl() != null) { data["result"] = "already running"; return 0; }
+                // activated but the graphics Runtime is gone (crashed with the Graphics Designer, closed by hand): activating again fails
+                // with 0x80046113, so deactivate first
+                Console.WriteLine("activated without a graphics Runtime: deactivating first ...");
+                WinccControl.SetActivated(false, t);
+                WaitNoRuntime(t);
+                data["recovered"] = "deactivated a project that was activated without a graphics Runtime";
+            }
             WinccControl.SetActivated(true, t);
             data["started"] = WinccControl.WaitRuntimeWindow(t).StartTime.ToString("yyyy-MM-dd HH:mm:ss");
             return 0;

@@ -398,6 +398,46 @@ namespace CliAnything.WinCC.Modules.Buttons
             }
         }
 
+        /// <summary>
+        /// Appended to the UserData of every design object this module hides (figma2pdl's "figma:&lt;id&gt;" stays in front of it). A later apply
+        /// shows the marked objects that are no longer replaced by a button or status again (e.g. a status removed from the config).
+        /// </summary>
+        public const string HiddenMark = "#tb-hidden";
+
+        static string UserData(HMIObject o) { try { return Convert.ToString(o.Properties["UserData"].value) ?? ""; } catch (Exception) { return ""; } }
+
+        /// <summary>Marked design objects that the current model no longer hides (still hidden: an earlier apply hid them).</summary>
+        List<HMIObject> Stale(HashSet<string> hide)
+        {
+            var r = new List<HMIObject>();
+            foreach (HMIObject o in d.Doc.HMIObjects)
+            {
+                string n = Convert.ToString(o.ObjectName.value);
+                if (!hide.Contains(n) && UserData(o).Contains(HiddenMark)) r.Add(o);
+            }
+            return r;
+        }
+
+        /// <summary>Hide the design objects of the model (marked), show again the ones an earlier apply hid but the model no longer replaces.</summary>
+        void HideDesign()
+        {
+            var hide = new HashSet<string>(Hide, StringComparer.Ordinal);
+            var stale = Stale(hide);
+            foreach (HMIObject o in stale)
+            {
+                Designer.Set(o, "Visible", true);
+                Designer.Set(o, "UserData", UserData(o).Replace(" " + HiddenMark, "").Replace(HiddenMark, ""));
+            }
+            if (stale.Count > 0) Console.WriteLine("  showed " + stale.Count + " design object(s) again that no button / status replaces any more: " + string.Join(", ", stale.Select(o => Convert.ToString(o.ObjectName.value))));
+            foreach (string h in hide)
+            {
+                HMIObject o = d.Get(h);
+                Designer.Set(o, "Visible", false);
+                string u = UserData(o);
+                if (!u.Contains(HiddenMark)) Designer.Set(o, "UserData", u.Length > 0 ? u + " " + HiddenMark : HiddenMark);
+            }
+        }
+
         public int RemoveGenerated()
         {
             var names = new List<string>();
@@ -462,7 +502,7 @@ namespace CliAnything.WinCC.Modules.Buttons
                 while (ex.InnerException != null) ex = ex.InnerException;
                 throw new InvalidOperationException("drawing order above " + c.StackAbove + ": " + ex.GetType().Name + ": " + ex.Message);
             }
-            foreach (string h in Hide) Designer.Set(d.Get(h), "Visible", false);
+            HideDesign();
             int pop = Popups.PopupModel.KeepOnTop(d.Doc);   // popup triggers and the dim stay above the new objects
             if (pop > 0) Console.WriteLine("  kept " + pop + " popup object(s) on top");
         }
@@ -497,6 +537,8 @@ namespace CliAnything.WinCC.Modules.Buttons
                 }
             }
             foreach (string h in Hide) { HMIObject o = d.Find(h); if (o != null && Convert.ToBoolean(Designer.Value(o, "Visible"))) bad.Add(h + " (design object) still visible"); }
+            foreach (HMIObject o in Stale(new HashSet<string>(Hide, StringComparer.Ordinal)))
+                if (!Convert.ToBoolean(Designer.Value(o, "Visible"))) bad.Add(Convert.ToString(o.ObjectName.value) + " (design object) hidden by an earlier apply, no longer replaced: run button apply");
             if (c.StackAbove != null && ButtonConfig.Same(pic, c.Picture))
             {
                 var z = Order(); int at = z.IndexOf(c.StackAbove);

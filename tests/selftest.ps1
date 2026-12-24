@@ -29,6 +29,23 @@ try {
   Check 'button test (offline)' { $r = J @('--project', $p, 'button', 'test'); Assert ($r.Code -eq 0 -and $r.J.data.failures -eq 0) "exit $($r.Code)" }
   Check 'popup test (offline)'  { $r = J @('--project', $p, 'popup', 'test');  Assert ($r.Code -eq 0 -and $r.J.data.failures -eq 0) "exit $($r.Code)" }
   Check 'nav test (offline)'    { $r = J @('--project', $p, 'nav', 'test');    Assert ($r.Code -eq 0 -and $r.J.data.failures -eq 0) "exit $($r.Code)" }
+  # native buttons without slices: pairs in every resting start state (0 both available, 2 first done, 4 second done) + a select group
+  $nat = '{ "on": { "back": "#00C2B8", "text": "#04131F" }, "off": { "back": "#163049", "text": "#E6EEF5" }, "disabled": { "back": "#111F30", "text": "#4C6A82" } }'
+  $cfg = '{ "picture": "N.Pdl", "tagGroup": "T_Btn", "listPrefix": "T_", "gracsSubdir": "T", ' +
+         '"text": { "normal": "#E6EEF5", "active": "#04131F", "disabled": "#4C6A82" }, "sub": { "normal": "#9FB3C8", "active": "#04131F", "disabled": "#4C6A82" }, "groups": [ ' +
+         '{ "id": "P0", "tag": "T_P0", "kind": "pair", "native": ' + $nat + ', "buttons": [ { "key": "A1", "rect": [0, 0, 70, 30] }, { "key": "A2", "rect": [80, 0, 70, 30] } ] }, ' +
+         '{ "id": "P2", "tag": "T_P2", "kind": "pair", "initial": 2, "native": ' + $nat + ', "buttons": [ { "key": "B1", "rect": [0, 40, 70, 30] }, { "key": "B2", "rect": [80, 40, 70, 30] } ] }, ' +
+         '{ "id": "P4", "tag": "T_P4", "kind": "pair", "initial": 4, "native": ' + $nat + ', "buttons": [ { "key": "C1", "rect": [0, 80, 70, 30] }, { "key": "C2", "rect": [80, 80, 70, 30] } ] }, ' +
+         '{ "id": "S", "tag": "T_S", "kind": "select", "initial": 1, "native": { "on": { "back": "#00C2B8", "text": "#04131F" }, "off": { "back": "#163049", "text": "#E6EEF5" } }, "buttons": [ { "key": "D1", "rect": [0, 120, 70, 30] }, { "key": "D2", "rect": [80, 120, 70, 30] } ] } ] }'
+  [IO.File]::WriteAllText((Join-Path $p '.wincc\configs\button-native.json'), $cfg, (New-Object Text.UTF8Encoding($false)))
+  Check 'button test: native pairs (start 0 / 2 / 4) and select, offline' {
+    $r = J @('--project', $p, 'button', 'test', '--config', 'configs\button-native.json'); Assert ($r.Code -eq 0 -and $r.J.data.failures -eq 0) "exit $($r.Code) failures $($r.J.data.failures)"
+  }
+  Check '--config: relative to .wincc\ or to configs\' {
+    $r = J @('--project', $p, 'button', 'test', '--config', 'button-native.json'); Assert ($r.Code -eq 0) "configs-relative: exit $($r.Code) $($r.J.error.message)"
+    Copy-Item (Join-Path $root 'templates\configs\alarm.json') (Join-Path $p '.wincc\configs\alarm-x.json')
+    foreach ($c in 'configs\alarm-x.json', 'alarm-x.json') { $r = J @('--project', $p, 'alarm', 'plan', '--config', $c); Assert ($r.J.error.message -notmatch 'config not found') "alarm --config $c : $($r.J.error.message)" }
+  }
 Check 'project create rejects a bad name' { $r = J @('project', 'create', (Join-Path $env:TEMP '1bad name'), '--dry-run'); Assert ($r.Code -eq 1 -and $r.J.error.message -match 'project name') $r.J.error.message }
 Check 'project create rejects a non-empty folder' { $r = J @('project', 'create', $p, '--name', 'Fresh', '--dry-run'); Assert ($r.Code -eq 1 -and $r.J.error.message -match 'not empty') $r.J.error.message }
 Check 'picture new (dry run)' { $r = J @('--project', $p, 'picture', 'new', 'start', '--size', '1280x720', '--dry-run'); Assert ($r.Code -eq 0 -and $r.J.data.picture -eq 'start.Pdl' -and $r.J.data.size -eq '1280x720') "exit $($r.Code)" }

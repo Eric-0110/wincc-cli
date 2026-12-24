@@ -1,5 +1,20 @@
 # Changelog
 
+## 1.2.1 — 2026-12-24
+Fixes found while building a dynamic screen designed by an AI on a scratch project.
+- `button`: offline test and `apply` accept **native pairs without slice graphics** in every start state (`initial` 0 / 2 / 4); before, the test compared the look with graphic-list indexes and aborted `apply` with 27 false failures.
+- `button apply`: design objects it hides carry the mark `#tb-hidden` in `UserData`; a button or status removed from the config **shows its design object again** on the next apply (it used to stay hidden forever). `button verify` reports a marked object that is hidden but no longer replaced.
+- `project close` / `project startup --reopen`: **142 s → 19 s**. WinCC Explorer waits about two minutes for a Graphics Designer that was started through COM (it has no window, so a close request does nothing); such a Designer is now ended at once, and the Runtime is awaited first. `--reopen` closes with a 240 s limit, refuses while pictures are unsaved, and no longer fails when Explorer is slow.
+- `project restart-designer` uses the same rule (windowless Designer ended at once, one with a window gets the close request).
+- `picture capture` and figma2pdl's visual check **render through the Designer's EMF export (`Document.Export`)**: no window is shown, moved or captured, nothing is left unsaved when it fails. `picture capture --window` (or `FIGMA2PDL_CAPTURE=window`) selects the old screen capture. Limits: embedded images lose their transparency in the EMF (black behind icons, the method string says so); objects with Visible = False or Transparency 100 are removed from the throw-away copy, including objects inside groups (taken out of the group first, a direct delete fails with E_FAIL).
+- figma2pdl: a hidden Designer's never-saved empty canvases (`NewPdl0` ...) left by an aborted run are closed before writing; the written picture is closed again after writing (a leftover open picture used to block the next write with "unsaved changes").
+- `runtime view` and `runtime click` use the Runtime's real zoom (the Runtime shows the start picture 1:1 in a larger window; `view` used to squash the whole client area into the picture size). `--crop` of `runtime probe` splits on a comma again.
+- `runtime start`: a project that is activated but has no graphics Runtime any more (the Designer crashed, the Runtime was closed by hand) is deactivated first; activating it again fails with 0x80046113.
+- `picture objects --props Text` fills the existing `text` column instead of adding a second key that differs only in case (PowerShell's `ConvertFrom-Json` rejected the output).
+- `--config` of every module and of `alarm` / `archive`: relative to `.wincc\` (`configs\x.json`) or to `configs\` (`x.json`); it used to turn `configs\x.json` into `configs\configs\x.json` for some modules.
+- A Graphics Designer that dies during a command (0x800706BE, 0x80010105, ...) is reported as such, with the advice to run the command again.
+- Self test 23 checks (+ native pairs in every start state, `--config` forms).
+
 ## 1.2.0 — 2026-12-22
 Everything the COM survey found usable is now a command, tested on a live project (`tests\live-test.ps1`).
 - `tag add / info / delete`: tags of any type through the project automation interface (HMIGO); the tag group is created when missing.

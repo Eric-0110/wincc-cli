@@ -155,7 +155,9 @@ namespace CliAnything.WinCC.Commands
             data["on"] = target == 1;
             if (a.Flag("reopen"))
             {
-                data["closed"] = WinccControl.CloseGracefully(120).Cast<object>().ToList();
+                List<string> dirty = WinccControl.DesignerUnsaved(15);
+                if (dirty != null && dirty.Count > 0) throw new CliException("the start list is switched, but the project was not reopened: unsaved pictures in the Graphics Designer: " + string.Join(", ", dirty) + " (save or close them, then run project close + project open)");
+                data["closed"] = WinccControl.CloseGracefully(240).Cast<object>().ToList();
                 data["opened"] = Backend.OpenProject(240);
                 data["result"] = "switched " + state + "; project reopened, the Runtime starts it at the next activation";
             }

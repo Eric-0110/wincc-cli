@@ -142,6 +142,9 @@ namespace CliAnything.WinCC.Commands
             return new PointF((float)(o.X + px), (float)(o.Y + py));
         }
 
+        /// <summary>Zoom of the Runtime start picture (object model), 0 when the Runtime cannot be asked.</summary>
+        internal static double CurrentZoom() { try { return MainZoom(Runtime()); } catch (Exception) { return 0; } }
+
         static double MainZoom(object rt)
         {
             foreach (var kv in Screens(rt))

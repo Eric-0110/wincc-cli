@@ -15,7 +15,7 @@ namespace CliAnything.WinCC.Utils
         {
             string path = a.Opt("config");
             if (path == null) path = Path.Combine(Backend.Settings.ConfigsDir, defaultName);
-            else if (!Path.IsPathRooted(path)) path = Path.GetFullPath(Path.Combine(Backend.Settings.ConfigsDir, path));
+            else path = Backend.ConfigOption(path);   // same rule as every module: relative to .wincc\, or to configs\
             if (!File.Exists(path)) throw new CliException("config not found: " + path + " (create it, or pass --config <file>)");
             try { return new JavaScriptSerializer { MaxJsonLength = int.MaxValue }.Deserialize<Dictionary<string, object>>(File.ReadAllText(path)) ?? new Dictionary<string, object>(); }
             catch (ArgumentException ex) { throw new CliException(path + ": " + ex.Message); }

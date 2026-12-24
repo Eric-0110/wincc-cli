@@ -55,6 +55,7 @@ namespace Figma2Pdl
                     }
                 }
                 r.PdlPath = path; r.PictureName = Path.GetFileName(path);
+                foreach (string stale in s.CloseStaleCanvases()) r.Warnings.Add("Closed an unsaved empty canvas " + stale + " left by an aborted earlier run");
                 string gracs = s.GraCS;
                 var before = new HashSet<string>(Directory.GetFiles(gracs).Select(Path.GetFileName), StringComparer.OrdinalIgnoreCase);
                 staged.Clear(); runId = Guid.NewGuid().ToString("N").Substring(0, 8); stageNo = 0;
@@ -86,6 +87,14 @@ namespace Figma2Pdl
                         if (!r.ReopenVerified) r.Warnings.Add("Object count after reopen " + count + " != " + r.TopLevel);
                     }
                     finally { re.Close(); }
+                }
+                // never leave the written picture open: a crashed Close() would block the next write ("open with unsaved changes")
+                Document left = s.FindOpenDocument(path);
+                if (left != null)
+                {
+                    bool dirty = false; try { dirty = left.Modified; } catch (Exception) { }
+                    try { left.Close(); } catch (Exception) { }
+                    if (s.FindOpenDocument(path) != null) r.Warnings.Add("The picture stayed open in the Graphics Designer after writing" + (dirty ? " with unsaved changes (close it without saving: the file on disk is the result)" : "") + ": " + path);
                 }
                 // the Designer imports every PictureName source into GraCS; the PDL embeds the data, so drop our copies
                 foreach (string n in staged)
@@ -315,8 +324,90 @@ namespace Figma2Pdl
             }
         }
 
-        /// <summary>Opens a saved picture, adds temporary corner markers (never saved), captures the real Designer rendering.</summary>
+        /// <summary>
+        /// Real Graphics Designer rendering of a saved picture as PNG, through interfaces only: a temporary copy is opened in the hidden
+        /// Designer, objects with Visible = False are removed (Runtime look), the picture is exported as EMF (Document.Export) and the
+        /// EMF is drawn with GDI+. No window is shown, moved or captured. FIGMA2PDL_CAPTURE=window selects the old screen capture.
+        /// </summary>
         public static string Capture(string pdlPath, string pngOut, int width, int height)
+        {
+            if (string.Equals(Environment.GetEnvironmentVariable("FIGMA2PDL_CAPTURE"), "window", StringComparison.OrdinalIgnoreCase)) return CaptureWindow(pdlPath, pngOut, width, height);
+            return CaptureEmf(pdlPath, pngOut, width, height);
+        }
+
+        public static string CaptureEmf(string pdlPath, string pngOut, int width, int height)
+        {
+            string tmpDir = Path.Combine(Path.GetDirectoryName(Path.GetFullPath(pngOut)), "capture");
+            Directory.CreateDirectory(tmpDir);
+            string id = Guid.NewGuid().ToString("N").Substring(0, 8);
+            string tmp = Path.Combine(tmpDir, "f2p_capture_" + id + ".Pdl"), emf = Path.Combine(tmpDir, "f2p_capture_" + id + ".emf");
+            File.Copy(pdlPath, tmp, true);
+            int back = 0xFFFFFF, removed = 0, images = 0;
+            try
+            {
+                using (var s = new WinccSession(null, true))
+                {
+                    Document d = s.App.Documents.Open(tmp, HMIOpenDocumentType.hmiOpenDocumentTypeVisible);   // document type only: the Designer stays hidden
+                    try
+                    {
+                        try { back = Convert.ToInt32(Props.Get(d, "BackColor"), CultureInfo.InvariantCulture); } catch (Exception) { }
+                        removed = RemoveInvisible(d);
+                        foreach (HMIObject ho in d.HMIObjects) if (ho.Type == "HMIGraphicObject") images++;
+                        d.Selection.DeselectAll();
+                        d.Export(HMIImportExportType.hmiImportExportTypeEMF, emf);
+                    }
+                    finally { try { d.Close(); } catch (Exception) { } }
+                }
+                if (!File.Exists(emf)) throw new InvalidOperationException("the Graphics Designer wrote no EMF: " + emf);
+                EmfTrace.RenderPng(emf, pngOut, width, height, Color.FromArgb(back & 0xFF, (back >> 8) & 0xFF, (back >> 16) & 0xFF));
+                return "EMF export (Graphics Designer COM, no window; " + removed + " hidden / fully transparent object(s) left out" + (images > 0 ? "; " + images + " embedded image(s): the EMF export drops their transparency (black behind icons), use the Runtime or --window for exact pixels" : "") + ")";
+            }
+            finally
+            {
+                foreach (string f in new[] { tmp, Path.ChangeExtension(tmp, ".sav"), emf })
+                    try { if (File.Exists(f)) File.Delete(f); } catch (IOException) { } catch (UnauthorizedAccessException) { }
+            }
+        }
+
+        /// <summary>
+        /// Runtime look in a throw-away copy: deletes objects with Visible = False or Transparency 100 (the Designer and its EMF export draw
+        /// them). Objects inside a group cannot be deleted directly (E_FAIL): they are taken out of their groups (innermost first) first.
+        /// </summary>
+        static int RemoveInvisible(Document d)
+        {
+            var parent = new Dictionary<string, string>(StringComparer.Ordinal);
+            var names = new List<string>();
+            foreach (HMIObject o in d.HMIObjects)
+            {
+                string n = Convert.ToString(o.ObjectName.value, CultureInfo.InvariantCulture);
+                if (o.Type == "HMIGroup")
+                {
+                    object members = o.GetType().InvokeMember("GroupedHMIObjects", System.Reflection.BindingFlags.GetProperty, null, o, null);
+                    foreach (object m in (System.Collections.IEnumerable)members) parent[Convert.ToString(((HMIObject)m).ObjectName.value, CultureInfo.InvariantCulture)] = n;
+                    continue;
+                }
+                object v = null; int tr = 0;
+                try { v = Props.Get(o, "Visible"); } catch (Exception) { }
+                try { tr = Convert.ToInt32(Props.Get(o, "Transparency"), CultureInfo.InvariantCulture); } catch (Exception) { }
+                if ((v is bool && !(bool)v) || tr >= 100) names.Add(n);
+            }
+            int removed = 0;
+            foreach (string n in names)
+            {
+                string g = n; var chain = new List<string>();
+                while (parent.TryGetValue(g, out g)) chain.Add(g);
+                foreach (string grp in chain)
+                {
+                    try { var gr = d.HMIObjects[grp]; ((HMIGroupedObjects)gr.GetType().InvokeMember("GroupedHMIObjects", System.Reflection.BindingFlags.GetProperty, null, gr, null)).Remove(n); }
+                    catch (Exception) { }
+                }
+                try { d.HMIObjects[n].Delete(); removed++; } catch (Exception) { }
+            }
+            return removed;
+        }
+
+        /// <summary>Old method (FIGMA2PDL_CAPTURE=window): shows and maximizes the Designer, adds temporary corner markers (never saved), captures the screen.</summary>
+        public static string CaptureWindow(string pdlPath, string pngOut, int width, int height)
         {
             // never open the real picture: markers are added to a temporary copy that is discarded afterwards
             string tmpDir = Path.Combine(Path.GetDirectoryName(Path.GetFullPath(pngOut)), "capture");
@@ -344,9 +435,8 @@ namespace Figma2Pdl
                 try
                 {
                     // Runtime look: the Designer also draws objects whose Visible = False; this is a throw-away copy, so remove them
-                    var hidden = new List<HMIObject>();
-                    foreach (HMIObject ho in d.HMIObjects) { object v = null; try { v = Props.Get(ho, "Visible"); } catch (Exception) { } if (v is bool && !(bool)v) hidden.Add(ho); }
-                    foreach (var ho in hidden) { try { ho.Delete(); } catch (COMException) { } }
+                    RemoveInvisible(d);
+
                     HMIObject a = d.HMIObjects.AddHMIObject("__F2P_MarkTL", "HMIRectangle");
                     HMIObject b = d.HMIObjects.AddHMIObject("__F2P_MarkBR", "HMIRectangle");
                     foreach (var m in new[] { a, b })

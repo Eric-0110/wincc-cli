@@ -9,7 +9,7 @@ namespace CliAnything.WinCC.Cli
 {
     public static class Program
     {
-        public const string Version = "1.2.0";
+        public const string Version = "1.2.1";
         public static bool DryRun;
         public static readonly Registry Registry = new Registry();
 
@@ -89,12 +89,26 @@ namespace CliAnything.WinCC.Cli
             catch (Exception ex)
             {
                 while ((ex is TargetInvocationException || ex is TypeInitializationException) && ex.InnerException != null) ex = ex.InnerException;
-                error = ex;
+                error = DesignerGone(ex) ?? ex;
             }
             List<string> log = Output.EndCapture();
             if (DryRun && cmd.Mutating) data["dry_run"] = true;
             Output.Emit(cmd.FullName, error == null ? code : 1, data, log, error, sw.ElapsedMilliseconds);
             return error == null ? code : 1;
+        }
+
+        /// <summary>
+        /// The Graphics Designer process died during the call (RPC_S_CALL_FAILED, RPC_E_SERVERFAULT, RPC_E_DISCONNECTED, server unavailable):
+        /// say so plainly. Writers save only at the end, so the failed step saved nothing. Seen with WinCC ActiveX controls (trend, alarm
+        /// control) in pictures opened by the hidden Designer: it crashes now and then (heap corruption), the next call starts a new one.
+        /// </summary>
+        static Exception DesignerGone(Exception ex)
+        {
+            var c = ex as System.Runtime.InteropServices.COMException;
+            if (c == null) return null;
+            uint hr = (uint)c.ErrorCode;
+            if (hr != 0x800706BEu && hr != 0x80010105u && hr != 0x80010108u && hr != 0x800706BAu) return null;
+            return new CliException("the Graphics Designer stopped answering (0x" + hr.ToString("X8") + "): it crashed or was ended during the call. The step that failed saved nothing; run the command again (a new Designer starts). The hidden Designer crashes now and then (heap corruption in ntdll, seen most with pictures that contain WinCC ActiveX controls such as the trend / alarm control).");
         }
 
         static int Text(string command, string text)

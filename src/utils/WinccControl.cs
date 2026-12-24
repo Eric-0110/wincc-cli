@@ -140,7 +140,8 @@ namespace CliAnything.WinCC.Utils
                     }
                     return 0;
                 }, Math.Min(seconds, 90), "deactivate the project");
-            foreach (var p in Process.GetProcessesByName("Grafexe")) p.CloseMainWindow();
+            WaitGone("PdlRt", 60);   // Deactivate returns before the Runtime has gone
+            QuitDesigner(20);         // WinCC Explorer waits for the Graphics Designer before it exits
             var explorers = Process.GetProcessesByName("WinCCExplorer");
             foreach (var p in explorers) p.CloseMainWindow();
             DateTime end = DateTime.Now.AddSeconds(seconds);
@@ -156,6 +157,31 @@ namespace CliAnything.WinCC.Utils
             return running;
         }
 
+        static void WaitGone(string process, int seconds)
+        {
+            DateTime end = DateTime.Now.AddSeconds(seconds);
+            while (DateTime.Now < end && Process.GetProcessesByName(process).Length > 0) Thread.Sleep(500);
+        }
+
+        /// <summary>
+        /// Ends the Graphics Designer. A Designer started through COM (this tool, scripts) has no window: a close request does nothing, and
+        /// WinCC Explorer then waits about two minutes for it before it exits (measured). Such a windowless Designer is ended at once; a
+        /// Designer a person opened (with a window) gets the normal close request. Callers check for unsaved pictures first.
+        /// Returns the number of windowless Designers ended.
+        /// </summary>
+        public static int QuitDesigner(int seconds)
+        {
+            int ended = 0;
+            foreach (var p in Process.GetProcessesByName("Grafexe"))
+            {
+                p.Refresh();
+                if (p.MainWindowHandle == IntPtr.Zero) { try { p.Kill(); p.WaitForExit(10000); ended++; } catch (InvalidOperationException) { } catch (System.ComponentModel.Win32Exception) { } }
+                else p.CloseMainWindow();
+            }
+            WaitGone("Grafexe", seconds);
+            foreach (var p in Process.GetProcessesByName("Grafexe")) { p.Refresh(); if (p.MainWindowHandle == IntPtr.Zero) { try { p.Kill(); p.WaitForExit(10000); ended++; } catch (InvalidOperationException) { } catch (System.ComponentModel.Win32Exception) { } } }
+            return ended;
+        }
         /// <summary>
         /// WinCC Explorer is gone (closed, crashed) but the project manager still holds the project (Runtime may still run):
         /// a new Explorer then exits at once without a message. Deactivate and release it. True when something was released.

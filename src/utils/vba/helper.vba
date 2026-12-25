@@ -2,6 +2,19 @@ Option Explicit
 
 Private Const REQ As String = "<<REQ>>"
 Private Const RESP As String = "<<RESP>>"
+Private seen As Object
+Private accT As Object, accN As Object
+
+Private Sub Acc(ByVal k As String, ByVal t0 As Double)
+  If accT Is Nothing Then Exit Sub
+  If accT.Exists(k) Then
+    accT(k) = accT(k) + Timer - t0
+    accN(k) = accN(k) + 1
+  Else
+    accT.Add k, Timer - t0
+    accN.Add k, 1
+  End If
+End Sub
 
 Private Function Esc(ByVal s As String) As String
   s = Replace(s, "\", "\\")
@@ -347,25 +360,56 @@ Private Sub RemoveDyn(p As Object)
 End Sub
 
 Private Sub DoDialog(doc As Object, f() As String)
-  Dim o As Object, p As Object, dd As Object, n As Long, i As Long, tr As Object, col As Collection
+  Dim o As Object, p As Object, dd As Object, n As Long, i As Long, tr As Object, col As Collection, t0 As Double, late As Boolean
+  t0 = Timer
   Set o = doc.HMIObjects.Item(f(1))
   Set p = PropOf(o, f(2))
+  Acc "dlg find", t0: t0 = Timer
   RemoveDyn p
-  Set dd = p.CreateDynamic(<<C_DYN_DIALOG>>, Unesc(f(3)))
+  Acc "dlg removedyn", t0: t0 = Timer
+  ' The dialog is built on a constant expression and gets its tag expression last: then the triggers and the compile state are
+  ' read for free (with the expression in from the start each of the two reads costs a compile, about 50 ms).
+  Set dd = Nothing
+  On Error Resume Next
+  Set dd = p.CreateDynamic(<<C_DYN_DIALOG>>, "0")
+  If Err.Number <> 0 Then
+    Err.Clear
+    Set dd = Nothing
+  End If
+  On Error GoTo 0
+  If dd Is Nothing Then
+    Set dd = p.CreateDynamic(<<C_DYN_DIALOG>>, Unesc(f(3)))
+    late = False
+  Else
+    late = True
+  End If
+  Acc "dlg create", t0: t0 = Timer
   dd.ResultType = <<C_RES_ANALOG>>
+  Acc "dlg resulttype", t0: t0 = Timer
   dd.AnalogResultInfos.ElseCase = Untg(f(4))
+  Acc "dlg else", t0: t0 = Timer
   n = CLng(Untg(f(5)))
   For i = 0 To n - 1
     dd.AnalogResultInfos.Add CDbl(Untg(f(6 + 2 * i))), Untg(f(7 + 2 * i))
   Next
+  Acc "dlg rows", t0: t0 = Timer
+  If late Then
+    dd.SourceCode = Unesc(f(3))
+    Acc "dlg setsource", t0: t0 = Timer
+  End If
   Set col = New Collection
   For Each tr In dd.Trigger.VariableTriggers
     col.Add tr
   Next
+  Acc "dlg trig enum", t0: t0 = Timer
   For Each tr In col
     If tr.CycleType <> <<C_CYC_ONCHANGE>> Then tr.CycleType = <<C_CYC_ONCHANGE>>
   Next
-  If Not dd.Compiled Then Err.Raise 5, , f(1) & "." & f(2) & ": the dynamic dialog does not compile"
+  Acc "dlg trig set", t0: t0 = Timer
+  Dim cmp As Boolean
+  cmp = dd.Compiled
+  Acc "dlg compiled", t0
+  If Not cmp Then Err.Raise 5, , f(1) & "." & f(2) & ": the dynamic dialog does not compile"
 End Sub
 
 Private Sub CopyLang(src As Object, dst As Object)
@@ -558,6 +602,8 @@ Private Function ExecOp(doc As Object, f() As String) As String
       CopyLang doc.HMIObjects.Item(f(1)), doc.HMIObjects.Item(f(2))
     Case "setlang"
       SetLang doc.HMIObjects.Item(f(1)), Unesc(f(2))
+    Case "setld"
+      doc.HMIObjects.Item(f(1)).LDTexts.ItemByLCID(CLng(Untg(f(2)))).DisplayName = Unesc(f(3))
     Case "vbs"
       Set o = doc.HMIObjects.Item(f(1))
       AddVbs o, f(2), Unesc(f(3))
@@ -581,11 +627,23 @@ Fail:
 End Function
 
 Private Sub DoApply(ts As Object, doc As Object, ops As Collection)
-  Dim i As Long, f() As String, m As String, nm As String
+  Dim i As Long, f() As String, m As String, nm As String, t0 As Double, tm As Object, cn As Object, k As Variant
   ActivateView doc
+  Set tm = CreateObject("Scripting.Dictionary")
+  Set cn = CreateObject("Scripting.Dictionary")
+  Set accT = CreateObject("Scripting.Dictionary")
+  Set accN = CreateObject("Scripting.Dictionary")
   For i = 1 To ops.Count
     f = Split(ops(i), vbTab)
+    t0 = Timer
     m = ExecOp(doc, f)
+    If tm.Exists(f(0)) Then
+      tm(f(0)) = tm(f(0)) + Timer - t0
+      cn(f(0)) = cn(f(0)) + 1
+    Else
+      tm.Add f(0), Timer - t0
+      cn.Add f(0), 1
+    End If
     If Len(m) > 0 Then
       nm = ""
       If UBound(f) >= 1 Then nm = f(1)
@@ -594,6 +652,12 @@ Private Sub DoApply(ts As Object, doc As Object, ops As Collection)
     End If
   Next
   ts.WriteLine "#ok"
+  For Each k In tm.Keys
+    ts.WriteLine "T" & vbTab & k & vbTab & cn(k) & vbTab & Format$(tm(k) * 1000, "0")
+  Next
+  For Each k In accT.Keys
+    ts.WriteLine "T" & vbTab & k & vbTab & accN(k) & vbTab & Format$(accT(k) * 1000, "0")
+  Next
   ts.WriteLine "done " & ops.Count
   ts.WriteLine "#end"
 End Sub
@@ -615,6 +679,16 @@ Private Sub DynInfo(ts As Object, ByVal nm As String, o As Object, ByVal pn As S
     Err.Clear
     st = 0
   End If
+  If st = <<C_STATE_SCRIPT>> Then
+    ts.WriteLine hd & "i" & CStr(st)
+    Set dd = Nothing
+    Set dd = p.Dynamic
+    If Err.Number = 0 And Not dd Is Nothing Then
+      ts.WriteLine "V" & vbTab & Esc(nm) & vbTab & Esc(pn) & vbTab & Tg(dd.Compiled) & vbTab & Esc(ToS(dd.Prototype)) & vbTab & Tg(dd.Trigger.Type) & vbTab & Tg(dd.Trigger.CycleType) & vbTab & Esc(ToS(dd.SourceCode))
+    End If
+    Err.Clear
+    Exit Sub
+  End If
   If st <> <<C_STATE_DIALOG>> Then
     ts.WriteLine hd & "i" & CStr(st)
     Exit Sub
@@ -627,13 +701,27 @@ Private Sub DynInfo(ts As Object, ByVal nm As String, o As Object, ByVal pn As S
     Exit Sub
   End If
   On Error GoTo 0
+  Dim sc As String, cm As String, cached() As String
+  sc = ToS(dd.SourceCode)
   cyc = ""
-  For Each tr In dd.Trigger.VariableTriggers
-    If Len(cyc) > 0 Then cyc = cyc & ","
-    cyc = cyc & CStr(tr.CycleType)
-  Next
+  cm = ""
+  If Not seen Is Nothing Then
+    If seen.Exists(sc) Then
+      cached = Split(seen(sc), "|")
+      cm = cached(0)
+      cyc = cached(1)
+    End If
+  End If
+  If Len(cm) = 0 Then
+    For Each tr In dd.Trigger.VariableTriggers
+      If Len(cyc) > 0 Then cyc = cyc & ","
+      cyc = cyc & CStr(tr.CycleType)
+    Next
+    cm = Tg(dd.Compiled)
+    If Not seen Is Nothing Then seen(sc) = cm & "|" & cyc
+  End If
   n = dd.AnalogResultInfos.Count
-  ts.WriteLine hd & "i" & CStr(st) & vbTab & Esc(ToS(dd.SourceCode)) & vbTab & Tg(dd.Compiled) & vbTab & cyc & vbTab & Tg(n) & vbTab & Tg(dd.AnalogResultInfos.ElseCase)
+  ts.WriteLine hd & "i" & CStr(st) & vbTab & Esc(sc) & vbTab & cm & vbTab & cyc & vbTab & Tg(n) & vbTab & Tg(dd.AnalogResultInfos.ElseCase)
   For k = 1 To n
     Set inf = dd.AnalogResultInfos.Item(k)
     ts.WriteLine "R" & vbTab & Esc(nm) & vbTab & Esc(pn) & vbTab & Tg(inf.RangeTo) & vbTab & Tg(inf.value)
@@ -658,8 +746,9 @@ End Sub
 
 Private Sub DoSnap(ts As Object, doc As Object, ops As Collection)
   Dim i As Long, f() As String, o As Object, nm As String, ln As String, rc As Long, v As Variant
-  Dim pn As Variant, dp As Variant, en As Variant, z As String, c As Long
+  Dim pn As Variant, dp As Variant, en As Variant, z As String, c As Long, mark As String
   ts.WriteLine "#ok"
+  Set seen = CreateObject("Scripting.Dictionary")
   ts.WriteLine "S" & vbTab & Tg(doc.Properties("Width").value) & vbTab & Tg(doc.Properties("Height").value) & vbTab & Tg(doc.HMIObjects.Count)
   z = ""
   c = 0
@@ -675,6 +764,8 @@ Private Sub DoSnap(ts As Object, doc As Object, ops As Collection)
   EventInfo ts, "*doc*", OpenEvent(doc), "OPEN"
   For i = 1 To ops.Count
     f = Split(ops(i), vbTab)
+    If f(0) = "mark" Then mark = f(1)
+    If f(0) = "deep" Then Set seen = Nothing
     If f(0) = "obj" Then
       nm = f(1)
       Set o = Nothing
@@ -689,7 +780,7 @@ Private Sub DoSnap(ts As Object, doc As Object, ops As Collection)
         ts.WriteLine "O" & vbTab & Esc(nm) & vbTab & "b0"
       Else
         ln = "O" & vbTab & Esc(nm) & vbTab & "b1" & vbTab & Esc(o.Type)
-        For Each pn In Array("Left", "Top", "Width", "Height", "Visible", "Transparency", "GraphicList", "PictureName", "Text")
+        For Each pn In Array("Left", "Top", "Width", "Height", "Visible", "Transparency", "GraphicList", "PictureName", "Text", "PicReferenced", "UserData")
           rc = GetProp(o, CStr(pn), v)
           If rc = 0 Then ln = ln & vbTab & Tg(v) Else ln = ln & vbTab & "n"
         Next
@@ -707,6 +798,18 @@ Private Sub DoSnap(ts As Object, doc As Object, ops As Collection)
       End If
     End If
   Next
+  If Len(mark) > 0 Then
+    For Each o In doc.HMIObjects
+      rc = GetProp(o, "UserData", v)
+      If rc = 0 Then
+        If InStr(ToS(v), mark) > 0 Then
+          nm = ToS(o.ObjectName.value)
+          rc = GetProp(o, "Visible", v)
+          ts.WriteLine "U" & vbTab & Esc(nm) & vbTab & Tg(v)
+        End If
+      End If
+    Next
+  End If
   ts.WriteLine "#end"
 End Sub
 

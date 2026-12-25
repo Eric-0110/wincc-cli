@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
@@ -22,6 +22,8 @@ namespace CliAnything.WinCC.Utils
     public static class VbaHost
     {
         public static string LastError;
+        /// <summary>WINCC_CLI_VERIFY_DEEP=1: a snapshot reads Compiled and the trigger of every dynamic dialog (50 ms each) instead of once per distinct expression.</summary>
+        public static bool Deep { get { return !string.IsNullOrEmpty(Environment.GetEnvironmentVariable("WINCC_CLI_VERIFY_DEEP")); } }
         static bool disabled;
 
         public static bool Enabled { get { return !disabled && string.IsNullOrEmpty(Environment.GetEnvironmentVariable("WINCC_CLI_NO_VBA")); } }
@@ -46,7 +48,8 @@ namespace CliAnything.WinCC.Utils
                 .Replace("<<C_ACT_VBS>>", N(HMIActionCreationType.hmiActionCreationTypeVBScript))
                 .Replace("<<C_DYN_VBS>>", N(HMIDynamicCreationType.hmiDynamicCreationTypeVBScript))
                 .Replace("<<C_TRIG_STD>>", N(HMITriggerType.hmiTriggerTypeStandardCycle))
-                .Replace("<<C_STATE_DIALOG>>", N(HMIDynamicStateType.hmiDynamicStateTypeDynamicDialog));
+                .Replace("<<C_STATE_DIALOG>>", N(HMIDynamicStateType.hmiDynamicStateTypeDynamicDialog))
+            .Replace("<<C_STATE_SCRIPT>>", N(HMIDynamicStateType.hmiDynamicStateTypeScript));
         }
 
         /// <summary>Runs op lines (add / set / dialog / connect ...) on an open document inside the Designer. True = all done; false = see LastError (when Enabled is still true the helper works and an op failed).</summary>
@@ -54,13 +57,18 @@ namespace CliAnything.WinCC.Utils
         {
             var req = new List<string> { "op=apply", "doc=" + docName };
             req.AddRange(ops.Select(o => "@" + o));
-            return Run(app, req.ToArray()) != null;
+            var lines = Run(app, req.ToArray());
+            if (lines != null && Prof.On)
+                foreach (string ln in lines) { string[] f = ln.Split('\t'); if (f[0] == "T" && f.Length >= 4) Console.Error.WriteLine("    op " + f[1].PadRight(10) + f[2].PadLeft(6) + " x " + f[3].PadLeft(7) + " ms"); }
+            return lines != null;
         }
 
         /// <summary>Reads back the named objects (properties, dynamic dialogs, events) and the picture itself in one pass; request lines "obj TAB name TAB dynamic properties TAB events".</summary>
-        public static List<string> Snap(Application app, string docName, List<string> objLines)
+        public static List<string> Snap(Application app, string docName, List<string> objLines, string mark = null)
         {
             var req = new List<string> { "op=snap", "doc=" + docName };
+            if (!string.IsNullOrEmpty(mark)) req.Add("@mark\t" + mark);
+            if (Deep) req.Add("@deep");   // read compile state and trigger of every dynamic dialog, not once per distinct expression
             req.AddRange(objLines.Select(o => "@obj\t" + o));
             return Run(app, req.ToArray());
         }

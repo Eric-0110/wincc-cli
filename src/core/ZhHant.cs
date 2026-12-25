@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections;
 using System.Collections.Generic;
 using System.IO;
@@ -31,6 +31,30 @@ namespace CliAnything.WinCC.Core
             return sb.ToString(0, n);
         }
 
+        /// <summary>One op list inside the Designer (COM object by object when the helper is not available), then every text is read back.</summary>
+        static void WriteTexts(Application app, Document d, string pic, int lang, List<KeyValuePair<string, string>> writes, List<string> problems)
+        {
+            var ops = new CliAnything.WinCC.Modules.Nav.OpList();
+            foreach (var w in writes) ops.SetLd(w.Key, lang, w.Value);
+            if (!(VbaHost.Enabled && ops.Run(app, d)))
+            {
+                if (VbaHost.Enabled && VbaHost.LastError != null) throw new InvalidOperationException(pic + ": " + VbaHost.LastError);
+                // the way that always worked: walk the objects, write while enumerating each object's texts (a text object fetched by name answers RPC_E_SERVERFAULT to a write)
+                var want = writes.ToDictionary(w => w.Key, w => w.Value, StringComparer.Ordinal);
+                foreach (HMIObject o in d.HMIObjects)
+                {
+                    if (o.Type == "HMIGroup") continue;
+                    string neu; if (!want.TryGetValue(System.Convert.ToString(o.ObjectName.value), out neu)) continue;
+                    IEnumerable ld = null;
+                    try { ld = o.GetType().InvokeMember("LDTexts", BindingFlags.GetProperty, null, o, null) as IEnumerable; } catch (TargetInvocationException) { } catch (COMException) { } catch (MissingMethodException) { }
+                    if (ld != null) foreach (HMILanguageText t in ld) if (t.LanguageID == lang) { string before = t.DisplayName; t.DisplayName = neu; }
+                }
+            }
+            var back = new Dictionary<string, string>(StringComparer.Ordinal);
+            foreach (var row in Inspect.Texts(d, lang, false)) back[System.Convert.ToString(row["name"])] = System.Convert.ToString(row["text"]);
+            foreach (var w in writes) { string got; if (!back.TryGetValue(w.Key, out got) || got != w.Value) problems.Add(pic + ": " + w.Key + " write failed"); }
+        }
+
         /// <summary>mode plan | apply | verify. Returns problems; fills data with per-picture counts and (plan) the distinct changes.</summary>
         public static List<string> Run(string mode, string configPath, string only, string backupDir, Dictionary<string, object> data)
         {
@@ -52,27 +76,22 @@ namespace CliAnything.WinCC.Core
                 {
                     if (!here && d.Modified && mode == "apply") Console.WriteLine(pic + ": had unsaved edits in the Designer; they are saved too");
                     int texts = 0, changed = 0;
-                    foreach (HMIObject o in d.HMIObjects)
+                    var writes = new List<KeyValuePair<string, string>>();
+                    // the texts of the language, read in one pass inside the Designer (object by object through COM when the helper is not available)
+                    List<Dictionary<string, object>> found; using (Prof.Scope("text: read texts")) found = Inspect.Texts(d, lang, true);
+                    foreach (var row in found)
                     {
-                        if (o.Type == "HMIGroup") continue;
-                        IEnumerable ld = null;
-                        try { ld = o.GetType().InvokeMember("LDTexts", BindingFlags.GetProperty, null, o, null) as IEnumerable; } catch (TargetInvocationException) { } catch (COMException) { } catch (MissingMethodException) { }
-                        if (ld == null) continue;
-                        foreach (HMILanguageText t in ld)
-                        {
-                            if (t.LanguageID != lang) continue;
-                            string old = t.DisplayName ?? "";
-                            if (!Cjk.IsMatch(old)) continue;
-                            texts++;
-                            string neu = Convert(old, replace);
-                            if (neu == old) continue;
-                            string name = System.Convert.ToString(o.ObjectName.value);
-                            if (mode == "verify") { problems.Add(pic + ": " + name + " still simplified: " + old); continue; }
-                            mapping[old] = neu;
-                            changed++;
-                            if (mode == "apply") { t.DisplayName = neu; if (t.DisplayName != neu) problems.Add(pic + ": " + name + " write failed"); }
-                        }
+                        string old = System.Convert.ToString(row["text"]) ?? "", name = System.Convert.ToString(row["name"]);
+                        if (!Cjk.IsMatch(old)) continue;
+                        texts++;
+                        string neu = Convert(old, replace);
+                        if (neu == old) continue;
+                        if (mode == "verify") { problems.Add(pic + ": " + name + " still simplified: " + old); continue; }
+                        mapping[old] = neu;
+                        changed++;
+                        if (mode == "apply") writes.Add(new KeyValuePair<string, string>(name, neu));
                     }
+                    if (writes.Count > 0) using (Prof.Scope("text: write " + writes.Count + " texts")) WriteTexts(app, d, pic, lang, writes, problems);
                     if (mode == "apply" && changed > 0) { d.Selection.DeselectAll(); d.Save(); }
                     Console.WriteLine(pic + ": CJK texts " + texts + ", " + (mode == "verify" ? "left" : mode == "apply" ? "changed" : "to change") + " " + (mode == "verify" ? problems.Count(p => p.StartsWith(pic + ":")) : changed));
                     stats.Add(new Dictionary<string, object> { { "picture", pic }, { "cjk_texts", texts }, { "changed", mode == "verify" ? 0 : changed } });

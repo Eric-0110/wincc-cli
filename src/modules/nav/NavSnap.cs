@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
@@ -14,23 +14,28 @@ namespace CliAnything.WinCC.Modules.Nav
     }
     public sealed class ActSnap { public string TypeName = ""; public bool IsDc; public int SrcType, DstType; public string SrcObj = "", SrcAuto = "", DstObj = "", DstAuto = ""; }
     public sealed class EvSnap { public readonly List<ActSnap> Acts = new List<ActSnap>(); }
+    /// <summary>A VBS dynamic (clock text): the script, whether it compiles and its trigger.</summary>
+    public sealed class ScriptSnap { public bool Compiled; public string Prototype = "", Source = ""; public int TrigType, CycleType; }
     public sealed class ObjSnap
     {
         public bool Found; public string Type = "";
         public readonly Dictionary<string, object> Props = new Dictionary<string, object>(StringComparer.Ordinal);
         public readonly Dictionary<string, DynSnap> Dyn = new Dictionary<string, DynSnap>(StringComparer.Ordinal);
         public readonly Dictionary<string, EvSnap> Ev = new Dictionary<string, EvSnap>(StringComparer.Ordinal);
+        public readonly Dictionary<string, ScriptSnap> Script = new Dictionary<string, ScriptSnap>(StringComparer.Ordinal);
         public object P(string name) { object v; return Props.TryGetValue(name, out v) ? v : null; }
     }
 
     /// <summary>What the Graphics Designer holds for a picture, read in one pass inside the Designer (op=snap): the checks then run in memory.</summary>
     public sealed class Snap
     {
-        public static readonly string[] PropNames = { "Left", "Top", "Width", "Height", "Visible", "Transparency", "GraphicList", "PictureName", "Text" };
+        public static readonly string[] PropNames = { "Left", "Top", "Width", "Height", "Visible", "Transparency", "GraphicList", "PictureName", "Text", "PicReferenced", "UserData" };
         public int W, H, Count;
         public readonly List<string> Z = new List<string>();
         public readonly Dictionary<string, ObjSnap> Objs = new Dictionary<string, ObjSnap>(StringComparer.Ordinal);
         public EvSnap Open = new EvSnap();
+        /// <summary>Objects whose UserData contains the requested mark: name and Visible.</summary>
+        public readonly List<KeyValuePair<string, bool>> Marked = new List<KeyValuePair<string, bool>>();
 
         /// <summary>null when the helper is not available (the caller reads through COM).</summary>
         public static Snap Read(Application app, Document doc, IEnumerable<Obj> model)
@@ -38,7 +43,13 @@ namespace CliAnything.WinCC.Modules.Nav
             var req = new List<string>();
             foreach (var o in model)
                 req.Add(o.Name + "\t" + string.Join(",", o.Dyns.Keys) + "\t" + (o.Kind == "hit" ? string.Join(",", Kit.ClickEvents) : ""));
-            var lines = VbaHost.Snap(app, doc.Name, req);
+            return Read(app, doc.Name, req, null);
+        }
+
+        /// <summary>One pass over request lines "name TAB dynamic properties TAB events"; mark: also list every object whose UserData contains it.</summary>
+        public static Snap Read(Application app, string docName, List<string> req, string mark)
+        {
+            var lines = VbaHost.Snap(app, docName, req, mark);
             if (lines == null) return null;
             var s = new Snap();
             var evs = new Dictionary<string, EvSnap>(StringComparer.Ordinal);
@@ -77,6 +88,13 @@ namespace CliAnything.WinCC.Modules.Nav
                         if (cur != null) cur.Dyn[VbaHost.Unesc(f[2])] = d;
                         break;
                     }
+                    case "V":
+                    {
+                        ObjSnap o; if (!s.Objs.TryGetValue(VbaHost.Unesc(f[1]), out o) || f.Length < 8) break;
+                        o.Script[VbaHost.Unesc(f[2])] = new ScriptSnap { Compiled = Convert.ToBoolean(VbaHost.Untag(f[3])), Prototype = VbaHost.Unesc(f[4]), TrigType = Convert.ToInt32(VbaHost.Untag(f[5])), CycleType = Convert.ToInt32(VbaHost.Untag(f[6])), Source = VbaHost.Unesc(f[7]) };
+                        break;
+                    }
+                    case "U": s.Marked.Add(new KeyValuePair<string, bool>(VbaHost.Unesc(f[1]), Convert.ToBoolean(VbaHost.Untag(f[2])))); break;
                     case "R": { DynSnap d; if (dyns.TryGetValue(VbaHost.Unesc(f[1]) + "|" + VbaHost.Unesc(f[2]), out d)) d.Rows.Add(new KeyValuePair<object, object>(VbaHost.Untag(f[3]), VbaHost.Untag(f[4]))); break; }
                     case "E":
                     {

@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
@@ -98,6 +98,7 @@ namespace CliAnything.WinCC.Modules.Buttons
             }
             int popups = rows.Count(r => r.Name.StartsWith(Popups.PopupModel.Prefix, StringComparison.Ordinal));
             if (popups > 0) ops.OnTop(Popups.PopupModel.Prefix);   // popup triggers and the dim stay above the new objects
+            if (Prof.On) Console.Error.WriteLine("  ops: " + ops.Count + ", dynamic dialogs " + ops.Dialogs + " (" + ops.DistinctDialogs + " distinct)");
             if (!ops.Run(d.App, d.Doc)) throw new InvalidOperationException(pic + ": " + VbaHost.LastError);
             if (c.StackAbove != null && model.Count > 0) Console.WriteLine("  stacked " + model.Count + " model object(s) directly above " + c.StackAbove);
             if (stale.Count > 0) Console.WriteLine("  showed " + stale.Count + " design object(s) again that no button / status replaces any more: " + string.Join(", ", stale.Select(r => r.Name)));

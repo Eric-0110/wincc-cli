@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
@@ -36,7 +36,12 @@ namespace CliAnything.WinCC.Modules.Nav
             f.Add(V(rows.Count));
             foreach (var r in rows) { f.Add(V(Convert.ToDouble(r.Key, CultureInfo.InvariantCulture))); f.Add(V(r.Value)); }
             Lines.Add(string.Join("\t", f));
+            dialogs++; distinct.Add(prop + "\u0001" + string.Join("\t", f.Skip(3)));
         }
+        int dialogs; readonly HashSet<string> distinct = new HashSet<string>(StringComparer.Ordinal);
+        public int Dialogs { get { return dialogs; } }
+        /// <summary>Dialogs with the same property, expression and rows: the ones a copy could replace.</summary>
+        public int DistinctDialogs { get { return distinct.Count; } }
 
         public void ClearEvents(string name, IEnumerable<string> events) { foreach (string ev in events) Op("clearev", name, ev); }
 
@@ -57,6 +62,8 @@ namespace CliAnything.WinCC.Modules.Nav
         public void OpenConnect(string constant, string tag) { Op("openconnect", VbaHost.Esc(constant), tag); }
         public void CopyProps(string src, string dst, IEnumerable<string> props) { Op("copyprops", src, dst, string.Join(",", props)); }
         public void CopyLang(string src, string dst) { Op("copylang", src, dst); }
+        /// <summary>The text of one language (LDTexts, by language id).</summary>
+        public void SetLd(string name, int lang, string text) { Op("setld", name, V(lang), VbaHost.Esc(text ?? "")); }
         public void SetLang(string name, string text) { Op("setlang", name, VbaHost.Esc(text ?? "")); }
         public void Vbs(string name, string ev, string body) { Op("vbs", name, ev, VbaHost.Esc(body)); }
         public void Cyclic(string name, string prop, string body, HMICycleType cycle) { Op("cyclic", name, prop, V((int)cycle), VbaHost.Esc(body)); }

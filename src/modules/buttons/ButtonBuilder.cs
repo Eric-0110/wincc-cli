@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections;
 using System.Collections.Generic;
 using System.Globalization;
@@ -532,6 +532,13 @@ namespace CliAnything.WinCC.Modules.Buttons
 
         /// <summary>Read-only: generated objects, dialogs, direct connections, clock and drawing order equal the model; design objects hidden.</summary>
         public List<string> Verify(Dictionary<string, object> data)
+        {
+            if (VbaHost.Enabled) { var fast = VerifyFast(data); if (fast != null) return fast; }   // null: no helper, the COM way below
+            return VerifyCom(data);
+        }
+
+        /// <summary>The same checks object by object through COM (the reference, and the way when the VBA helper is not available).</summary>
+        List<string> VerifyCom(Dictionary<string, object> data)
         {
             var bad = new List<string>();
             int links = 0, dialogs = 0;

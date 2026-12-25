@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
@@ -106,6 +106,7 @@ namespace CliAnything.WinCC.Cli
         static Exception DesignerGone(Exception ex)
         {
             if (!Utils.Backend.IsDesignerGone(ex)) return null;
+            if (!string.IsNullOrEmpty(Environment.GetEnvironmentVariable("WINCC_CLI_TRACE"))) Console.Error.WriteLine(ex.ToString());
             uint hr = (uint)((System.Runtime.InteropServices.COMException)ex).ErrorCode;
             return new CliException("the Graphics Designer stopped answering (0x" + hr.ToString("X8") + "): it crashed or was ended during the call. The step that failed saved nothing; run the command again (a new Designer starts). The hidden Designer crashes now and then (heap corruption in ntdll, seen most with pictures that contain WinCC ActiveX controls such as the trend / alarm control).");
         }

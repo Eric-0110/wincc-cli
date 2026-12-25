@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.Drawing;
 using System.Drawing.Imaging;
@@ -368,6 +368,7 @@ namespace CliAnything.WinCC.Modules.Nav
                 int pw = Convert.ToInt32(doc.Properties["Width"].value, CultureInfo.InvariantCulture), ph = Convert.ToInt32(doc.Properties["Height"].value, CultureInfo.InvariantCulture);
                 foreach (var o in p.Objects)
                     if (o.X + o.W > pw || o.Y + o.H > ph) throw new InvalidOperationException(p.Name + ": jump " + o.Name + " (" + o.X + "," + o.Y + " " + o.W + "x" + o.H + ") lies outside the picture (" + pw + "x" + ph + ")");
+                if (VbaHost.Enabled && JumpsInDesigner(p, doc)) return;   // false: no helper, the COM way below
                 foreach (var o in p.Objects)
                 {
                     d.Delete(o.Name);
@@ -394,6 +395,7 @@ namespace CliAnything.WinCC.Modules.Nav
             else if (doc.Modified) Say(p.Name + " has unsaved edits in the Graphics Designer; they are saved too");
             try
             {
+                if (VbaHost.Enabled && MainInDesigner(p, doc)) return;   // false: no helper, the COM way below
                 var d = new Designer(app, doc);
                 var tabRects = new Dictionary<int, int[]>();
                 foreach (var s in c.Stations)

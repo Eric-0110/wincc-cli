@@ -1,8 +1,9 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
 using System.Linq;
+using CliAnything.WinCC.Core;
 using CliAnything.WinCC.Utils;
 using GRAFEXELib;
 
@@ -95,6 +96,85 @@ namespace CliAnything.WinCC.Modules.Nav
             foreach (string ev in Kit.ClickEvents) ops.Add(T("clearev", o.Name, ev));
             foreach (var l in o.Links)
                 ops.Add(l.ToTag ? T("connect", o.Name, l.Event, VbaHost.Esc(l.Constant), "tag", l.Tag ?? tag, "") : T("connect", o.Name, l.Event, VbaHost.Esc(l.Constant), "prop", l.Window, "PictureName"));
+        }
+
+        /// <summary>Start picture as one op list: old navigation objects out, design objects under the level-2 window hidden, window + tab dialogs + station clicks in. False: no helper (nothing changed).</summary>
+        bool MainInDesigner(Pic p, Document doc)
+        {
+            var c = m.C;
+            var rows = Inspect.FastRows(doc);
+            if (rows == null) return false;
+            var byName = new Dictionary<string, Inspect.ObjRow>(StringComparer.Ordinal);
+            foreach (var r in rows) if (!byName.ContainsKey(r.Name)) byName[r.Name] = r;
+            var tabRects = new Dictionary<int, int[]>();
+            foreach (var s in c.Stations)
+            {
+                Inspect.ObjRow bg;
+                if (!byName.TryGetValue("Nav_TabBg_" + s.Tab, out bg)) throw new InvalidOperationException("object not found: Nav_TabBg_" + s.Tab);
+                tabRects[s.TabNo] = new[] { bg.X, bg.Y, bg.W, bg.H };
+            }
+            var ops = new List<string>();
+            var old = rows.Where(r => OldNav.IsMatch(r.Name)).Select(r => r.Name).ToList();
+            foreach (string n in old) ops.Add(T("del", n));
+            Say("removed " + old.Count + " navigation object(s) of the single-frame layout");
+            var gone = new HashSet<string>(old, StringComparer.Ordinal);
+            int[] w = c.L2Window; int hidden = 0;
+            foreach (var r in rows)
+            {
+                if (gone.Contains(r.Name)) continue;
+                bool inside = r.X >= w[0] && r.Y >= w[1] && r.X + r.W <= w[0] + w[2] && r.Y + r.H <= w[1] + w[3];
+                if (r.Name.StartsWith("Pop_", StringComparison.Ordinal)) inside = false;   // popup windows (popup apply) stay
+                if (inside && r.Visible) { Set(ops, r.Name, "Visible", false); hidden++; }
+            }
+            Say("hid " + hidden + " design object(s) under the level-2 window (level-2 bar, sidebar, divider of the old layout)");
+            foreach (var o in p.Objects)
+            {
+                if (o.Kind == "existing")
+                {
+                    foreach (var kv in o.Props) { ops.Add(T("rmdyn", o.Name, kv.Key)); Set(ops, o.Name, kv.Key, kv.Value); }
+                    foreach (var kv in o.Dyns) DialogOp(o.Name, kv.Key, o.Tag ?? tag, kv.Value, ops);
+                }
+                else if (o.Kind == "hit")
+                {
+                    int[] r = tabRects[o.OverTab];
+                    CreateOps(new Obj { Kind = "hit", Name = o.Name, X = r[0], Y = r[1], W = r[2], H = r[3] }, ops);
+                    WireOps(o, ops);
+                }
+                else
+                {
+                    CreateOps(o, ops);
+                    foreach (var kv in o.Dyns) DialogOp(o.Name, kv.Key, o.Tag ?? tag, kv.Value, ops);
+                }
+            }
+            ops.Add("deselect");
+            bool ok; using (Prof.Scope("nav main: macro")) ok = VbaHost.Apply(app, doc.Name, ops);
+            if (!ok) throw new InvalidOperationException(p.Name + ": " + VbaHost.LastError);
+            doc.Save();
+            Say("saved " + p.Name + ": window " + NavModel.Frame2 + " shows " + p.WindowObj.Picture + ", " + c.Stations.Count + " station tabs switch it by direct connection (" + ops.Count + " ops in the Designer)");
+            return true;
+        }
+
+        /// <summary>Jump areas of a content page as one op list. False: no helper (nothing changed).</summary>
+        bool JumpsInDesigner(Pic p, Document doc)
+        {
+            var rows = Inspect.FastRows(doc);
+            if (rows == null) return false;
+            var exists = new HashSet<string>(rows.Select(r => r.Name), StringComparer.Ordinal);
+            var ops = new List<string>();
+            foreach (var o in p.Objects)
+            {
+                if (exists.Contains(o.Name)) ops.Add(T("del", o.Name));
+                CreateOps(new Obj { Kind = "hit", Name = o.Name, X = o.X, Y = o.Y, W = o.W, H = o.H }, ops);
+                WireOps(o, ops);
+            }
+            int pop = rows.Count(r => r.Name.StartsWith(CliAnything.WinCC.Modules.Popups.PopupModel.Prefix, StringComparison.Ordinal));
+            if (pop > 0) ops.Add(T("ontop", CliAnything.WinCC.Modules.Popups.PopupModel.Prefix));
+            ops.Add("deselect");
+            bool ok; using (Prof.Scope("nav jumps: macro")) ok = VbaHost.Apply(app, doc.Name, ops);
+            if (!ok) throw new InvalidOperationException(p.Name + ": " + VbaHost.LastError);
+            doc.Save();
+            Say("saved " + p.Name + ": " + p.Objects.Count + " jump area(s) " + string.Join(", ", p.Objects.Select(o => o.Name + " -> " + o.Links[0].Constant)) + (pop > 0 ? "; " + pop + " popup object(s) kept on top" : ""));
+            return true;
         }
 
         /// <summary>

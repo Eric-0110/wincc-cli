@@ -13,6 +13,8 @@ namespace CliAnything.WinCC.Commands
         {
             r.Group("project", "WinCC project: status, open in WinCC Explorer");
             r.Add(new Command { Group = "project", Name = "status", Summary = "Explorer / activation / Designer / Runtime state, languages, counts (read-only, cheap)", Run = Status });
+            r.Add(new Command { Group = "project", Name = "vba-check", Options = "hang=",
+                Summary = "Check the VBA helper that runs inside the Graphics Designer (round trip time, state). --hang <s> keeps the macro busy that long to test the watchdog, which resets it after WINCC_CLI_VBA_TIMEOUT s (default 60)", Run = VbaCheck });
             r.Add(new Command { Group = "project", Name = "restart-designer", Options = "force", Mutating = true, Summary = "Close the Graphics Designer (refuses with unsaved pictures unless --force, which discards them); needed after new GraCS folders / graphic lists", Run = RestartDesigner });
             r.Add(new Command { Group = "project", Name = "close", Options = "timeout=,force", Mutating = true,
                 Summary = "Close WinCC completely like bin\\Reset_WinCC.vbs (CCCleaner -terminate): Runtime, Designer, Explorer; refuses with unsaved pictures", Run = Close });
@@ -20,6 +22,19 @@ namespace CliAnything.WinCC.Commands
             r.Add(new Command { Group = "project", Name = "create", Usage = "<folder>", Options = "name=,screen=,picture=,open,templates,close-current,timeout=", Mutating = true,
                 Summary = "Create a new empty single-user project in <folder> (name = --name, default the folder name), set up its .wincc\\ data (--screen WxH, default 1920x1080; --templates). --open opens it in WinCC Explorer, --picture <name> also creates the first picture (opens the project)", Run = Create });            r.Add(new Command { Group = "project", Name = "init", Options = "screen=,start=,templates,force", Mutating = true,
                 Summary = "Set up <project>\\.wincc\\ for this CLI: project.json (screen size from --screen WxH, --start <picture>, or the running Runtime), configs\\ (--templates: copy the template configs), assets\\, .gitignore, AGENTS.md", Run = Init });
+        }
+
+        static int VbaCheck(Args a, Dictionary<string, object> data)
+        {
+            var app = Backend.Designer();
+            int hang = a.Int("hang", 0);
+            var sw = System.Diagnostics.Stopwatch.StartNew();
+            var lines = VbaHost.Run(app, hang > 0 ? new[] { "op=sleep", "props=" + hang } : new[] { "op=ping" });
+            data["milliseconds"] = sw.ElapsedMilliseconds;
+            data["helper"] = VbaHost.Status();
+            if (lines == null) { data["result"] = "not available: " + (VbaHost.LastError ?? "disabled"); return 1; }
+            data["result"] = "ok";
+            return 0;
         }
 
         static int Create(Args a, Dictionary<string, object> data)
@@ -175,6 +190,7 @@ namespace CliAnything.WinCC.Commands
             data["graphics_runtime_running"] = Backend.Running("PdlRt");
             data["designer_running"] = Backend.Running("Grafexe");
             data["pictures"] = Directory.Exists(s.GracsDir) ? Directory.GetFiles(s.GracsDir, "*.pdl").Length : 0;
+            data["vba_helper"] = VbaHost.Status();
             try
             {
                 data["languages"] = Backend.Query("SELECT LANGUAGEID FROM TXTLanguages ORDER BY LANGUAGEORDER").Select(x => x["LANGUAGEID"]).ToList();

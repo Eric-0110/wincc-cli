@@ -9,7 +9,7 @@ namespace CliAnything.WinCC.Cli
 {
     public static class Program
     {
-        public const string Version = "1.3.0";
+        public const string Version = "1.4.0";
         public static bool DryRun;
         public static readonly Registry Registry = new Registry();
 
@@ -94,6 +94,7 @@ namespace CliAnything.WinCC.Cli
             List<string> log = Output.EndCapture();
             if (DryRun && cmd.Mutating) data["dry_run"] = true;
             Output.Emit(cmd.FullName, error == null ? code : 1, data, log, error, sw.ElapsedMilliseconds);
+            Utils.Prof.Report();
             return error == null ? code : 1;
         }
 

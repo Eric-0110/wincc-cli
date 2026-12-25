@@ -4,6 +4,7 @@ using System.Globalization;
 using System.IO;
 using System.Linq;
 using GRAFEXELib;
+using CliAnything.WinCC.Utils;
 
 namespace CliAnything.WinCC.Modules.Nav
 {
@@ -100,7 +101,7 @@ namespace CliAnything.WinCC.Modules.Nav
                 if (!File.Exists(path)) { bad.Add(p.Name + " missing"); if (done != null) done(p, 1); continue; }
                 Document doc = null; bool here = false;
                 foreach (Document d in app.Documents) if (string.Equals(d.Name, p.Name, StringComparison.OrdinalIgnoreCase)) doc = d;
-                if (doc == null) { doc = app.Documents.Open(path, HMIOpenDocumentType.hmiOpenDocumentTypeInvisible); here = true; }
+                if (doc == null) { using (Prof.Scope("verify: open picture")) doc = app.Documents.Open(path, HMIOpenDocumentType.hmiOpenDocumentTypeInvisible); here = true; }
                 try
                 {
                     var d = new Designer(app, doc);

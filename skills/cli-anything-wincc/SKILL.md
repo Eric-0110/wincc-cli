@@ -32,6 +32,10 @@ User manual (Chinese): `docs\使用手册.md`; generated command reference: `doc
 7. Never drive WinCC through window positions, the mouse or the keyboard. `runtime click` and `runtime probe --click / --type / --esc`
    are refused unless `--ui` is given: use `--ui` only when the user explicitly agrees. Drive logic with `runtime tag` / `probe --tags`, check with `--read`.
 8. Several configs per module are fine: `--config configs\seqbutton-station2.json` (relative to `.wincc\`).
+10. Reading a picture is fast (0.5 - 1 s): `picture objects|texts` and the match step of `picture set-props` run a VBA macro inside the Graphics Designer
+   (helper picture in `%LOCALAPPDATA%\cli-anything-wincc\vba`, made on first use). If a `note: the in-Designer VBA helper is not used` line appears the command
+   already took the slow COM path with the same result; `project vba-check` shows why. `WINCC_CLI_NO_VBA=1` switches it off, `WINCC_CLI_PROFILE=1` prints
+   where the time went. Writes still go through COM (slow part: dynamic dialogs): change as little as possible, use the incremental apply.
 9. Speed (read AGENTS.md first): `button|popup|nav|iofield` apply/verify skip pictures whose generated model, module source and PDL file are
    unchanged since their last good run (0.3 s when nothing changed; `--full` = everything). `button apply|verify|plan <picture.Pdl>` and
    `iofield pictures <picture.Pdl>` work on one picture. Runtime checks through interfaces only: `runtime probe --tags A=1 --read item.Prop,tag:T

@@ -265,8 +265,9 @@ namespace CliAnything.WinCC.Utils
         public static Application Designer()
         {
             if (IntPtr.Size != 4) throw new CliException("must run as a 32-bit process");
-            RequireExplorer();
-            var app = (Application)Activator.CreateInstance(Type.GetTypeFromProgID("Grafexe.Application", true));
+            using (Prof.Scope("designer: require explorer")) RequireExplorer();
+            Application app;
+            using (Prof.Scope("designer: connect (CreateInstance)")) app = (Application)Activator.CreateInstance(Type.GetTypeFromProgID("Grafexe.Application", true));
             if (!app.IsConnectedToProject) throw new CliException("Graphics Designer is not connected to a project");
             if (!string.Equals(Path.GetFullPath(app.ProjectName), Path.GetFullPath(Settings.Mcp), StringComparison.OrdinalIgnoreCase))
                 throw new CliException("Graphics Designer project is " + app.ProjectName + ", expected " + Settings.Mcp);
@@ -281,7 +282,8 @@ namespace CliAnything.WinCC.Utils
             string path = Path.Combine(Settings.GracsDir, picture);
             if (!File.Exists(path)) throw new CliException("picture not found: " + path);
             openedHere = true;
-            return app.Documents.Open(path, forWrite ? HMIOpenDocumentType.hmiOpenDocumentTypeVisible : HMIOpenDocumentType.hmiOpenDocumentTypeInvisible);
+            using (Prof.Scope("designer: open picture " + (forWrite ? "(visible)" : "(invisible)")))
+                return app.Documents.Open(path, forWrite ? HMIOpenDocumentType.hmiOpenDocumentTypeVisible : HMIOpenDocumentType.hmiOpenDocumentTypeInvisible);
         }
 
         /// <summary>Read-only query on the configuration database.</summary>

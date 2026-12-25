@@ -99,14 +99,16 @@ namespace CliAnything.WinCC.Commands
             if (!File.Exists(src)) return;
             DateTime t = DateTime.Now; string backup;
             do { backup = Path.Combine(Backend.BackupDir("picture"), Path.GetFileNameWithoutExtension(picture) + "_" + t.ToString("yyyyMMdd_HHmmss") + ".Pdl"); t = t.AddSeconds(1); } while (File.Exists(backup));
-            File.Copy(src, backup, false);
+            using (Prof.Scope("picture: backup copy")) File.Copy(src, backup, false);
             data["backup"] = backup;
         }
+
+        static void SaveDoc(Document d) { using (Prof.Scope("picture: Save")) d.Save(); }
 
         static void CloseHere(Document d, bool here)
         {
             if (!here) return;
-            try { d.Close(); } catch (COMException) { }
+            using (Prof.Scope("picture: Close")) { try { d.Close(); } catch (COMException) { } }
         }
 
         static string Pdl(string picture)
@@ -171,7 +173,7 @@ namespace CliAnything.WinCC.Commands
                 if (errors.Count > 0) throw new CliException(errors.Count + " problem(s), nothing saved:\r\n  " + string.Join("\r\n  ", errors));
                 d.Selection.DeselectAll();
                 Backup(picture, data);
-                d.Save(); saved = true;
+                SaveDoc(d); saved = true;
                 data["properties"] = o.Properties.Count;
                 Console.WriteLine("saved " + picture + ": added " + (hmiType ?? progId) + " " + name);
                 return 0;
@@ -248,13 +250,17 @@ namespace CliAnything.WinCC.Commands
             try
             {
                 var hits = new List<HMIObject>();
-                foreach (HMIObject o in d.HMIObjects)
-                {
-                    string n = Convert.ToString(o.ObjectName.value);
-                    if (!rx.IsMatch(n)) continue;
-                    if (!string.IsNullOrEmpty(type) && !string.Equals(o.Type, type, StringComparison.OrdinalIgnoreCase)) continue;
-                    hits.Add(o);
-                }
+                // the names come from one pass inside the Designer; only the objects that match are then fetched by name (one call each)
+                List<string> fast = Inspect.FastNames(d, rx, type);
+                if (fast != null) { foreach (string n in fast) { HMIObject o = FindObject(d, n); if (o != null) hits.Add(o); } }
+                else
+                    foreach (HMIObject o in d.HMIObjects)
+                    {
+                        string n = Convert.ToString(o.ObjectName.value);
+                        if (!rx.IsMatch(n)) continue;
+                        if (!string.IsNullOrEmpty(type) && !string.Equals(o.Type, type, StringComparison.OrdinalIgnoreCase)) continue;
+                        hits.Add(o);
+                    }
                 if (hits.Count == 0) throw new CliException("no object of " + picture + " matches " + a.Opt("match") + (type != null ? " with type " + type : ""));
                 // phase 1: every object has every property and every value parses (nothing is changed yet)
                 var plan = new List<KeyValuePair<HMIProperty, object>>(); var errors = new List<string>();
@@ -278,7 +284,7 @@ namespace CliAnything.WinCC.Commands
                 }
                 d.Selection.DeselectAll();
                 Backup(picture, data);
-                d.Save(); saved = true;
+                SaveDoc(d); saved = true;
                 data["changed"] = plan.Count;
                 Console.WriteLine("saved " + picture + ": " + plan.Count + " value(s) on " + hits.Count + " object(s)");
                 return 0;
@@ -329,7 +335,7 @@ namespace CliAnything.WinCC.Commands
                 catch (InvalidOperationException ex) { throw new CliException(ex.Message + "; nothing saved"); }
                 d.Selection.DeselectAll();
                 Backup(picture, data);
-                d.Save(); saved = true;
+                SaveDoc(d); saved = true;
                 data["removed"] = removed;
                 Console.WriteLine("saved " + picture + ": " + name + "." + hit.EventName + " now runs the script (compiled)");
                 return 0;
@@ -383,7 +389,7 @@ namespace CliAnything.WinCC.Commands
                     }
                     foreach (var kv in plan) kv.Key.ObjectName.value = kv.Value;
                     d.Selection.DeselectAll();
-                    d.Save(); saved = true;
+                    SaveDoc(d); saved = true;
                     data["renamed"] = plan.Count;
                 }
                 finally

@@ -6,6 +6,7 @@ using System.Reflection;
 using System.Runtime.InteropServices;
 using System.Text.RegularExpressions;
 using GRAFEXELib;
+using CliAnything.WinCC.Utils;
 
 namespace CliAnything.WinCC.Core
 {
@@ -15,13 +16,16 @@ namespace CliAnything.WinCC.Core
         public static object Prop(object owner, string name)
         {
             HMIProperties all = owner is Document ? ((Document)owner).Properties : ((HMIObject)owner).Properties;
-            try
+            using (Prof.Scope("Inspect.Prop"))
             {
-                HMIProperty p = all[name];
-                if (p != null && string.Equals(p.Name, name, StringComparison.OrdinalIgnoreCase)) return p.value;
+                try
+                {
+                    HMIProperty p = all[name];
+                    if (p != null && string.Equals(p.Name, name, StringComparison.OrdinalIgnoreCase)) return p.value;
+                }
+                catch (COMException) { }
+                catch (ArgumentException) { }
             }
-            catch (COMException) { }
-            catch (ArgumentException) { }
             return null;
         }
 
@@ -56,34 +60,121 @@ namespace CliAnything.WinCC.Core
                 { "objects", n }, { "types", new Dictionary<string, object>(types) }, { "modified", d.Modified } };
         }
 
+        sealed class Rec { public string Name, Type, Text; public Dictionary<string, object> Row; }
+
+        /// <summary>Every object of the document in one pass inside the Designer (VbaHost); null when the helper is not available.</summary>
+        static List<Rec> FastRecs(Document d, string[] props, bool scripts)
+        {
+            if (!VbaHost.Enabled) return null;
+            props = props ?? new string[0];
+            var lines = VbaHost.Run(d.Application, "op=dump", "doc=" + d.Name, "props=" + string.Join(",", props), "scripts=" + (scripts ? "1" : "0"));
+            if (lines == null) return null;
+            var recs = new List<Rec>(lines.Count);
+            int need = 9 + props.Length + (scripts ? 2 : 0);
+            foreach (string ln in lines)
+            {
+                string[] f = ln.Split('\t');
+                if (f.Length < need) return null;   // not the answer that was asked for: the COM path decides
+                var r = new Rec { Name = VbaHost.Unesc(f[0]), Type = VbaHost.Unesc(f[1]), Text = VbaHost.Unesc(f[7]) };
+                var row = new Dictionary<string, object> {
+                    { "name", r.Name }, { "type", r.Type }, { "left", VbaHost.Untag(f[2]) }, { "top", VbaHost.Untag(f[3]) },
+                    { "width", VbaHost.Untag(f[4]) }, { "height", VbaHost.Untag(f[5]) }, { "visible", VbaHost.Untag(f[6]) } };
+                if (r.Text.Length > 0) row["text"] = r.Text;
+                string g = VbaHost.Unesc(f[8]);
+                if (g.Length > 0) row["group"] = g;
+                for (int i = 0; i < props.Length; i++) { string p = props[i]; row[row.Keys.FirstOrDefault(k => string.Equals(k, p, StringComparison.OrdinalIgnoreCase)) ?? p] = VbaHost.Untag(f[9 + i]); }
+                if (scripts) { row["actions"] = VbaHost.Unesc(f[9 + props.Length]); row["dynamics"] = VbaHost.Unesc(f[10 + props.Length]); }
+                r.Row = row; recs.Add(r);
+            }
+            return recs;
+        }
+
+        static List<Dictionary<string, object>> Filter(List<Rec> recs, Regex rx, string type, int limit)
+        {
+            var list = new List<Dictionary<string, object>>();
+            foreach (var r in recs)
+            {
+                if (!string.IsNullOrEmpty(type) && !string.Equals(r.Type, type, StringComparison.OrdinalIgnoreCase)) continue;
+                if (rx != null && !rx.IsMatch(r.Name) && !rx.IsMatch(r.Text ?? "")) continue;
+                list.Add(r.Row);
+                if (limit > 0 && list.Count >= limit) break;
+            }
+            return list;
+        }
+
+        /// <summary>Object names of the document that match (regex on the name, optional type), in picture order; null when the helper is not available.</summary>
+        public static List<string> FastNames(Document d, Regex rx, string type)
+        {
+            var recs = FastRecs(d, null, false);
+            if (recs == null) return null;
+            return recs.Where(r => (string.IsNullOrEmpty(type) || string.Equals(r.Type, type, StringComparison.OrdinalIgnoreCase)) && rx.IsMatch(r.Name)).Select(r => r.Name).ToList();
+        }
+
         /// <summary>Objects whose name or text matches; extra properties and event/dynamic counts on request.</summary>
         public static List<Dictionary<string, object>> Objects(Document d, string match, string type, string[] props, bool scripts, int limit)
         {
             var rx = string.IsNullOrEmpty(match) ? null : new Regex(match);
-            var parents = Parents(d);
+            var fast = FastRecs(d, props, scripts);
+            if (fast != null) return Filter(fast, rx, type, limit);
             var list = new List<Dictionary<string, object>>();
             foreach (HMIObject o in d.HMIObjects)
             {
-                string name = Convert.ToString(o.ObjectName.value);
-                if (!string.IsNullOrEmpty(type) && !string.Equals(o.Type, type, StringComparison.OrdinalIgnoreCase)) continue;
+                string otype; using (Prof.Scope("objects: type")) otype = o.Type;   // one cheap call: filter by type before anything else is read
+                if (!string.IsNullOrEmpty(type) && !string.Equals(otype, type, StringComparison.OrdinalIgnoreCase)) continue;
+                string name; using (Prof.Scope("objects: name")) name = Convert.ToString(o.ObjectName.value);
                 // ActiveX controls (trend, alarm ...) have hundreds of properties and no "Text": looking up a missing name makes the Designer
                 // enumerate them all, which is what crashed it on some controls
-                bool control = string.Equals(o.Type, "HMIActiveXControl", StringComparison.Ordinal);
-                string text = control ? null : Convert.ToString(Prop(o, "Text"));
+                bool control = string.Equals(otype, "HMIActiveXControl", StringComparison.Ordinal);
+                string text; using (Prof.Scope("objects: Text lookup")) text = control ? null : Convert.ToString(TextOf(o, otype));
                 if (rx != null && !rx.IsMatch(name) && !rx.IsMatch(text ?? "")) continue;
-                var row = new Dictionary<string, object> {
-                    { "name", name }, { "type", o.Type }, { "left", Prop(o, "Left") }, { "top", Prop(o, "Top") },
-                    { "width", Prop(o, "Width") }, { "height", Prop(o, "Height") }, { "visible", Prop(o, "Visible") } };
+                Dictionary<string, object> row;
+                using (Prof.Scope("objects: geometry + visible"))   // HMIObject has these as members: one call each (a property lookup by name is three)
+                    row = new Dictionary<string, object> {
+                        { "name", name }, { "type", otype }, { "left", o.Left.value }, { "top", o.Top.value }, { "width", o.Width.value }, { "height", o.Height.value }, { "visible", o.Visible.value } };
                 if (!string.IsNullOrEmpty(text)) row["text"] = text;
                 string g;
-                if (parents.TryGetValue(name, out g)) row["group"] = g;
+                using (Prof.Scope("objects: group parent")) g = GroupName(o);
+                if (g != null) row["group"] = g;
                 // a requested property that only differs in case from a fixed column (Text / text, Visible / visible) fills that column: no duplicate keys
-                foreach (string p in props ?? new string[0]) row[row.Keys.FirstOrDefault(k => string.Equals(k, p, StringComparison.OrdinalIgnoreCase)) ?? p] = Prop(o, p);
-                if (scripts) { row["actions"] = Actions(o); row["dynamics"] = Dynamics(o); }
+                using (Prof.Scope("objects: --props"))
+                    foreach (string p in props ?? new string[0]) row[row.Keys.FirstOrDefault(k => string.Equals(k, p, StringComparison.OrdinalIgnoreCase)) ?? p] = Prop(o, p);
+                if (scripts)
+                {
+                    using (Prof.Scope("objects: --scripts actions")) row["actions"] = Actions(o);
+                    using (Prof.Scope("objects: --scripts dynamics (all properties)")) row["dynamics"] = Dynamics(o);
+                }
                 list.Add(row);
                 if (limit > 0 && list.Count >= limit) break;
             }
             return list;
+        }
+
+        /// <summary>Types without a Text property (group, rectangle, line ...): objects of one type have the same properties, so the answer is asked once per type.</summary>
+        static readonly HashSet<string> noText = new HashSet<string>(StringComparer.Ordinal);
+
+        static object TextOf(HMIObject o, string otype)
+        {
+            if (otype != "HMIGroup" && noText.Contains(otype)) return null;   // a group has the properties of its members: asked per object
+            using (Prof.Scope("Inspect.Prop"))
+            {
+                try
+                {
+                    HMIProperty p = o.Properties["Text"];
+                    if (p != null && string.Equals(p.Name, "Text", StringComparison.OrdinalIgnoreCase)) { try { return p.value; } catch (COMException) { return null; } }
+                }
+                catch (COMException) { }
+                catch (ArgumentException) { }
+            }
+            if (otype != "HMIGroup") noText.Add(otype);
+            return null;
+        }
+
+        /// <summary>Name of the group that directly contains the object (null at top level): HMIObject.GroupParent, one call.</summary>
+        static string GroupName(HMIObject o)
+        {
+            try { HMIObject g = o.GroupParent; return g == null ? null : Convert.ToString(g.ObjectName.value); }
+            catch (COMException) { return null; }
+            catch (ArgumentException) { return null; }
         }
 
         static string Actions(HMIObject o)
@@ -98,6 +189,7 @@ namespace CliAnything.WinCC.Core
             var names = new List<string>();
             foreach (HMIProperty p in o.Properties)
             {
+                try { if (p.DynamicStateType == HMIDynamicStateType.hmiDynamicStateTypeNoDynamic) continue; } catch (COMException) { continue; }
                 object dyn = null;
                 try { dyn = p.Dynamic; } catch (COMException) { }
                 if (dyn == null) continue;
@@ -112,6 +204,22 @@ namespace CliAnything.WinCC.Core
         {
             var list = new List<Dictionary<string, object>>();
             var cjk = new Regex("[\u3400-\u9FFF]");
+            var lines = VbaHost.Enabled ? VbaHost.Run(d.Application, "op=texts", "doc=" + d.Name) : null;
+            if (lines != null)
+            {
+                var rows = new List<Dictionary<string, object>>();
+                foreach (string ln in lines)
+                {
+                    string[] f = ln.Split('\t');
+                    if (f.Length < 5) { rows = null; break; }
+                    object id = VbaHost.Untag(f[2]);
+                    string s = VbaHost.Unesc(f[3]);
+                    if (lang > 0 && Convert.ToInt32(id) != lang) continue;
+                    if (s.Length == 0 || (cjkOnly && !cjk.IsMatch(s))) continue;
+                    rows.Add(new Dictionary<string, object> { { "name", VbaHost.Unesc(f[0]) }, { "type", VbaHost.Unesc(f[1]) }, { "lang", id }, { "text", s }, { "visible", VbaHost.Untag(f[4]) } });
+                }
+                if (rows != null) return rows;
+            }
             foreach (HMIObject o in d.HMIObjects)
             {
                 if (o.Type == "HMIGroup") continue;

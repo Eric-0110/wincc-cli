@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.Runtime.InteropServices;
 using GRAFEXELib;
+using CliAnything.WinCC.Utils;
 
 namespace CliAnything.WinCC.Modules.Nav
 {
@@ -56,7 +57,8 @@ namespace CliAnything.WinCC.Modules.Nav
 
         public HMIObject Add(string progId, string name, int x, int y, int w, int h)
         {
-            HMIObject o = Doc.HMIObjects.AddHMIObject(name, progId);
+            HMIObject o;
+            using (Prof.Scope("Designer.Add: AddHMIObject")) o = Doc.HMIObjects.AddHMIObject(name, progId);
             Set(o, "Left", x); Set(o, "Top", y);
             Set(o, "Width", Math.Max(1, w)); Set(o, "Height", Math.Max(1, h));
             return o;
@@ -72,14 +74,18 @@ namespace CliAnything.WinCC.Modules.Nav
         {
             string key = o.Type + "|" + name;
             if (missing.Contains(key)) throw new MissingMemberException("property " + name + " missing on " + o.Type);
-            try
+            using (Prof.Scope("Designer.Prop by name"))
             {
-                HMIProperty p = o.Properties[name];
-                if (p != null && string.Equals(p.Name, name, StringComparison.OrdinalIgnoreCase)) return p;
+                try
+                {
+                    HMIProperty p = o.Properties[name];
+                    if (p != null && string.Equals(p.Name, name, StringComparison.OrdinalIgnoreCase)) return p;
+                }
+                catch (COMException) { }
+                catch (ArgumentException) { }
             }
-            catch (COMException) { }
-            catch (ArgumentException) { }
-            foreach (HMIProperty p in o.Properties) if (string.Equals(p.Name, name, StringComparison.Ordinal)) return p;
+            using (Prof.Scope("Designer.Prop MISS (enumerates all properties)"))
+                foreach (HMIProperty p in o.Properties) if (string.Equals(p.Name, name, StringComparison.Ordinal)) return p;
             missing.Add(key);
             throw new MissingMemberException("property " + name + " missing on " + o.ObjectName.value);
         }
@@ -89,12 +95,15 @@ namespace CliAnything.WinCC.Modules.Nav
 
         public static void Set(HMIObject o, string name, object value)
         {
-            HMIProperty p = Prop(o, name);
-            object old = null;
-            try { old = p.value; } catch (COMException) { }
-            if (old != null && value != null && old.GetType() != value.GetType())
-                value = Convert.ChangeType(value, old.GetType(), CultureInfo.InvariantCulture);
-            p.value = value;
+            using (Prof.Scope("Designer.Set (lookup + read type + write)"))
+            {
+                HMIProperty p = Prop(o, name);
+                object old = null;
+                try { old = p.value; } catch (COMException) { }
+                if (old != null && value != null && old.GetType() != value.GetType())
+                    value = Convert.ChangeType(value, old.GetType(), CultureInfo.InvariantCulture);
+                using (Prof.Scope("Designer.Set: the write itself")) p.value = value;
+            }
         }
 
         public static bool TrySet(HMIObject o, string name, object value)

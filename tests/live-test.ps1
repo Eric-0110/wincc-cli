@@ -98,6 +98,20 @@ if ($Runtime) {
     Ok (J @('tag', 'delete', 'LT_out')) 'delete LT_out'
   }
 }
+Check 'picture read: the VBA helper in the Designer and the COM path give the same answer' {
+  $gracs = (J @('project', 'status')).J.data.gracs
+  Ok (J @('picture', 'new', 'LiveFast.Pdl', '--force')) 'picture new'
+  Ok (J @('picture', 'add-object', 'LiveFast.Pdl', 'text', 'Txt_Live', '--rect', '10,10,120,24', '--set', 'Text=Live test')) 'add text'
+  Ok (J @('picture', 'add-object', 'LiveFast.Pdl', 'rect', 'Rect_Live', '--rect', '10,50,80,40')) 'add rect'
+  $fast = J @('picture', 'objects', 'LiveFast.Pdl', '--scripts', '--props', 'Operation')
+  $env:WINCC_CLI_NO_VBA = '1'
+  try { $slow = J @('picture', 'objects', 'LiveFast.Pdl', '--scripts', '--props', 'Operation') } finally { Remove-Item Env:\WINCC_CLI_NO_VBA -ErrorAction SilentlyContinue }
+  Ok $fast 'objects (helper)'; Ok $slow 'objects (COM)'
+  Assert ($fast.J.data.count -eq 2) "expected 2 objects, got $($fast.J.data.count)"
+  Assert (($fast.J.data | ConvertTo-Json -Depth 6 -Compress) -eq ($slow.J.data | ConvertTo-Json -Depth 6 -Compress)) 'the helper and the COM path give different answers'
+  Assert ((J @('project', 'vba-check')).J.data.result -eq 'ok') 'project vba-check is not ok'
+  Remove-Item -LiteralPath (Join-Path $gracs 'LiveFast.Pdl') -ErrorAction SilentlyContinue
+}
 Check 'cleanup: delete the test tags' { foreach ($t in 'LT_bool', 'LT_i16') { Ok (J @('tag', 'delete', $t)) "delete $t" } }
 Remove-Item -LiteralPath $tmp -Recurse -Force -ErrorAction SilentlyContinue
 Write-Host ($(if ($script:fail -eq 0) { 'live test OK' } else { "live test: $script:fail failure(s)" }))

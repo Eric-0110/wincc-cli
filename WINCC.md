@@ -228,3 +228,19 @@ picture capture B-Overview.Pdl                                      # 真实渲�
 - **ActiveX 控件**：`HMIObjects.AddActiveXControl(名字, ProgID)` 只能在“可见类型”打开的画面里用（`hmiOpenDocumentTypeVisible`；编辑器本身仍然隐藏），否则 `RPC_E_SERVERFAULT`。趋势控件 `CCAxOnlineTrendControl.AxOnlineTrendControl` 有 212 个属性，报警控件 `CCAxAlarmControl.AxAlarmControl` 232 个；多条曲线 / 多列都是“设 `…Index` 再读写当前项”的写法（`TrendAdd`、`TrendIndex`、`MessageColumnAdd` 等）。在线变量数据源是 `Var2TagProvider`（`{A3F69593-8AB0-11D2-A440-00A0C9DBB64E}`，`TrendProvider = 2`）。加入这类控件后，隐藏的编辑器崩溃明显变多（当天 13:48 到 15:13 之间记录到 10 次 `Grafexe.exe` 崩溃，异常码 `0xc0000374` 堆损坏为主，多发生在加控件之后；因果没有单独验证）。
 - **激活状态**：工程显示“已激活”但 `PdlRt` 已经没了（编辑器崩溃牵连、手动关了运行系统）时，再次激活报 `0x80046113`，先取消激活。
 - **运行系统缩放**：窗口比画面大时 `PdlRt` 按 1:1 显示，起始画面从客户区原点开始；对象模型里的 `Zoom` 是比例（1 = 100%）。
+---
+
+## 22. 速度：慢在哪里、在图形编辑器里跑 VBA（12-25 实测）
+
+| 现象 | 结论 / 做法 |
+|---|---|
+| 慢在哪里 | 图形编辑器是单独进程，每个对象、每个属性都是一个新的跨进程代理：取一个属性对象约 2.5 ms，按名字查属性 4.8 ms，读一个值约 0.25 ms，`o.Left` 这类成员返回的也是属性对象（要再 `.value`）。一个对象读 5 个数约 10 ms：746 个对象的画面读一遍 40 s，`--scripts`（每个对象扫约 100 个属性的动态）3.5 min。用 `WINCC_CLI_PROFILE=1` 看每一步的次数和耗时 |
+| 服务器端的批量接口 | `HMIObjects.Find(类型, 名称, 属性名)` 在编辑器内部搜索，一次 15 – 40 ms，支持名称通配、类型、“有没有某个属性”；`o.GroupParent`、`p.DynamicStateType` 比枚举便宜。但返回的仍是集合，逐个取元素仍是逐个代理，只能用来缩小范围。`CSApi`（`PDLCSEnumObjList` / `PDLCSGetProperty` 等）按名字传字符串，没有代理，但每次调用仍约 1 – 3 ms，没有数量级的好处 |
+| PDL 文件结构 | OLE 复合文档：`Contents`（对象，专有序列化，总览画面 658 KB）、`DynamicsStream`、`SummaryInformation`、VBA 的 `_VBA_PROJECT` / `dir` / `ThisDocument` 等。`Contents` 没有公开格式，没有解析 |
+| 在编辑器进程里跑代码 | 图形编辑器自带 VBA 7.1，`Application.VBE`（VBA 扩展对象模型）能用，VBA 工程没有加保护。往一张新画面的 `ThisDocument` 模块里 `CodeModule.AddFromString` 写一个事件过程，`SaveAs` 存成辅助画面；之后用 COM `Documents.Open` 打开它，`Opened` 事件触发，宏在编辑器进程里运行，`Documents.Open` 在宏结束时返回。宏读请求文件、写应答文件（`Scripting.FileSystemObject` 写 Unicode），CLI 再读。746 个对象 7 个属性：宏内 0.24 s，整个往返 0.34 s（COM 逐个读约 7 s） |
+| 事件过程的名字和签名 | `Private Sub Document_Opened(CancelForwarding As Boolean)`。签名不对就是编译错误：**弹模态框 `编译错误: 过程声明与事件描述不匹配…`，整个编辑器和调用它的 COM 都被卡住**。文档事件还有 `Activated`、`BeforeSave(Cancel, CancelForwarding)`、`Saved`、`BeforeClose`、`HMIObjectAdded(ThisObject, …)`、`HMIObjectPropertyChanged(Property, …)`、`DocumentPropertyChanged` |
+| 宏卡住的两种样子 | ① 编译错误 / 运行时错误对话框（类 `#32770`，标题 `Microsoft Visual Basic for Applications`）：给“确定”或“结束”按钮发 `BM_CLICK`（`0xF5`）消息，不动鼠标键盘；② 进入 VBA 调试器的中断状态（VBE 标题带 `[中断]`），没有对话框：通过 `Application.VBE.CommandBars.FindControl(, 228).Execute()`（“重新设置”，编号 228）结束。调用它的线程已经被 `Documents.Open` 卡住，所以要用另一个线程、另一个 `Grafexe.Application` 代理来调。`VBE.MainWindow.Visible = False` 把 VBA 编辑器窗口藏回去。看门狗实现在 `VbaHost`，`project vba-check --hang <s>` 可演练 |
+| VBA 里的写法 | 全部用 `As Object` 晚绑定（不依赖类型库名字）；`On Error Resume Next` 里的错误在编辑器进程内部处理很便宜；`Documents.Item("名字")` 不接受文件名，要遍历 `Documents` 比较 `Name`；`Timer` 精度约 15 ms，计时要重复多次取平均；过程里不要写 `On Error GoTo 某标签` 却没有这个标签，错误向上传到调用者的处理 |
+| “同一类型的对象属性相同”不成立 | `HMIGroup` 带有它所含对象的属性（有的组有 `Text`，有的没有），所以不能按类型记住“没有 Text”。其它类型（矩形、线、文字……）可以 |
+| 编辑器里的动态对话框 | 创建约 55 ms、`ElseCase` 59 ms、每行 49 ms、`Compiled` 62 ms，在编辑器进程内部跑一样慢（实测：COM 52 – 66 ms、VBA 49 – 63 ms），所以这部分搬进去没有收益；属性查找 + 写值则 COM 3.8 – 5 ms、VBA 0.02 ms。`nav apply`（9 张画面，100 s）：动态对话框 38 s，属性查找和写值约 30 s，校验约 30 s |
+| 超时 | 默认 60 s（`WINCC_CLI_VBA_TIMEOUT`）。失败后写 `.bad`，之后的命令直接走 COM，直到删除该文件 |

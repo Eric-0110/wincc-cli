@@ -8,6 +8,7 @@ using System.Linq;
 using System.Runtime.InteropServices;
 using System.Text.RegularExpressions;
 using GRAFEXELib;
+using CliAnything.WinCC.Utils;
 
 namespace CliAnything.WinCC.Modules.Nav
 {
@@ -88,20 +89,25 @@ namespace CliAnything.WinCC.Modules.Nav
         public static void Dialog(HMIObject o, string prop, string tag, Table t)
         {
             CliAnything.WinCC.Utils.StepLog.Write("    remove dynamic " + prop);
-            RemoveDynamic(o, prop);
-            HMIProperty p = Designer.Prop(o, prop);
+            using (Prof.Scope("dialog: remove old dynamic")) RemoveDynamic(o, prop);
+            HMIProperty p; using (Prof.Scope("dialog: property lookup")) p = Designer.Prop(o, prop);
             CliAnything.WinCC.Utils.StepLog.Write("    create dialog " + Expr(tag));
-            var dd = (HMIDynamicDialog)p.CreateDynamic(HMIDynamicCreationType.hmiDynamicCreationTypeDynamicDialog, Expr(tag));
+            HMIDynamicDialog dd;
+            using (Prof.Scope("dialog: CreateDynamic")) dd = (HMIDynamicDialog)p.CreateDynamic(HMIDynamicCreationType.hmiDynamicCreationTypeDynamicDialog, Expr(tag));
             dd.ResultType = HMIResultType.hmiResultTypeAnalog;
             CliAnything.WinCC.Utils.StepLog.Write("    else " + Table.Fmt(t.Else));
-            dd.AnalogResultInfos.ElseCase = t.Else;
-            foreach (var row in t.Rows()) { CliAnything.WinCC.Utils.StepLog.Write("    add " + row.Key.ToString("R", CultureInfo.InvariantCulture) + " -> " + Table.Fmt(row.Value)); dd.AnalogResultInfos.Add(row.Key, row.Value); }
+            using (Prof.Scope("dialog: ElseCase")) dd.AnalogResultInfos.ElseCase = t.Else;
+            using (Prof.Scope("dialog: add rows"))
+                foreach (var row in t.Rows()) { CliAnything.WinCC.Utils.StepLog.Write("    add " + row.Key.ToString("R", CultureInfo.InvariantCulture) + " -> " + Table.Fmt(row.Value)); using (Prof.Scope("dialog: one row")) dd.AnalogResultInfos.Add(row.Key, row.Value); }
             CliAnything.WinCC.Utils.StepLog.Write("    trigger");
             // collect first, then change (changing items while enumerating their collection can crash the Graphics Designer)
-            var triggers = new List<HMIVariableTrigger>();
-            foreach (HMIVariableTrigger v in dd.Trigger.VariableTriggers) triggers.Add(v);
-            foreach (var v in triggers) if (v.CycleType != HMIVariableCycleType.hmiVariableCycleTypeOnChange) v.CycleType = HMIVariableCycleType.hmiVariableCycleTypeOnChange;
-            if (!dd.Compiled) throw new InvalidOperationException(Convert.ToString(o.ObjectName.value) + "." + prop + ": dynamic dialog does not compile");
+            using (Prof.Scope("dialog: trigger on change"))
+            {
+                var triggers = new List<HMIVariableTrigger>();
+                foreach (HMIVariableTrigger v in dd.Trigger.VariableTriggers) triggers.Add(v);
+                foreach (var v in triggers) if (v.CycleType != HMIVariableCycleType.hmiVariableCycleTypeOnChange) v.CycleType = HMIVariableCycleType.hmiVariableCycleTypeOnChange;
+            }
+            using (Prof.Scope("dialog: Compiled check")) if (!dd.Compiled) throw new InvalidOperationException(Convert.ToString(o.ObjectName.value) + "." + prop + ": dynamic dialog does not compile");
         }
 
         /// <summary>Evaluates a dialog read back from WinCC: first row (ascending RangeTo) with value &lt;= RangeTo, else ElseCase.</summary>
@@ -309,7 +315,7 @@ namespace CliAnything.WinCC.Modules.Nav
                 open.Close();
             }
             var before = new HashSet<string>(Directory.GetFiles(gracs).Select(Path.GetFileName), StringComparer.OrdinalIgnoreCase);
-            Document doc = app.Documents.Add(HMIOpenDocumentType.hmiOpenDocumentTypeVisible);
+            Document doc; using (Prof.Scope("nav write: new document")) doc = app.Documents.Add(HMIOpenDocumentType.hmiOpenDocumentTypeVisible);
             bool saved = false;
             try
             {
@@ -319,13 +325,15 @@ namespace CliAnything.WinCC.Modules.Nav
                 try { doc.Properties["GlobalColorScheme"].value = false; } catch (Exception) { }
                 foreach (var o in p.Objects)
                 {
-                    HMIObject h = Create(d, o);
-                    Dynamics(h, o);
-                    if (o.Kind == "hit") Wire(h, o);
+                    HMIObject h;
+                    using (Prof.Scope("nav write: create object (" + o.Kind + ")")) h = Create(d, o);
+                    using (Prof.Scope("nav write: dynamic dialogs")) Dynamics(h, o);
+                    if (o.Kind == "hit") using (Prof.Scope("nav write: direct connections")) Wire(h, o);
                 }
-                if (p.OpenCode != null) Kit.Connect(Kit.OpenEvent(doc), new Link { Event = "OnOpen", Constant = p.OpenCode }, tag);
+                using (Prof.Scope("nav write: picture-open connection")) if (p.OpenCode != null) Kit.Connect(Kit.OpenEvent(doc), new Link { Event = "OnOpen", Constant = p.OpenCode }, tag);
                 doc.Selection.DeselectAll();
-                doc.SaveAs(path); saved = true;
+                using (Prof.Scope("nav write: SaveAs")) doc.SaveAs(path);
+                saved = true;
                 Say("wrote " + p.Name + " (" + p.Role + "): " + p.Objects.Count + " objects" + (p.OpenCode != null ? ", on open " + tag + " = " + p.OpenCode : ""));
             }
             finally { try { doc.Close(); } catch (Exception) { } }

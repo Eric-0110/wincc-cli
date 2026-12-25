@@ -330,6 +330,17 @@ Private Function OpenEvent(doc As Object) As Object
   Err.Raise 5, , ""no picture-open event""
 End Function
 
+Private Function CloseEvent(doc As Object) As Object
+  Dim ev As Object
+  For Each ev In doc.Events
+    If ev.EventType = <<C_EVT_CLOSE>> Then
+      Set CloseEvent = ev
+      Exit Function
+    End If
+  Next
+  Err.Raise 5, , ""no picture-close event""
+End Function
+
 Private Sub ClearActions(ev As Object)
   Dim i As Long
   For i = ev.Actions.Count To 1 Step -1
@@ -603,6 +614,9 @@ Private Function ExecOp(doc As Object, f() As String) As String
     Case ""connect""
       Set o = doc.HMIObjects.Item(f(1))
       AddConnection FindEvent(o, f(2)), Unesc(f(3)), f(4), f(5), f(6)
+    Case ""closeconnect""
+      ClearActions CloseEvent(doc)
+      AddConnection CloseEvent(doc), Unesc(f(1)), f(2), f(3), f(4)
     Case ""openconnect""
       AddConnection OpenEvent(doc), Unesc(f(1)), ""tag"", f(2), """"
     Case ""del""
@@ -806,7 +820,7 @@ End Sub
 
 Private Sub DoSnap(ts As Object, doc As Object, ops As Collection)
   Dim i As Long, f() As String, o As Object, nm As String, ln As String, rc As Long, v As Variant
-  Dim pn As Variant, dp As Variant, en As Variant, z As String, c As Long, mark As String
+  Dim pn As Variant, dp As Variant, en As Variant, z As String, c As Long, mark As String, cev As Object
   ts.WriteLine ""#ok""
   Set seen = CreateObject(""Scripting.Dictionary"")
   ts.WriteLine ""S"" & vbTab & Tg(doc.Properties(""Width"").value) & vbTab & Tg(doc.Properties(""Height"").value) & vbTab & Tg(doc.HMIObjects.Count)
@@ -822,6 +836,15 @@ Private Sub DoSnap(ts As Object, doc As Object, ops As Collection)
   Next
   If Len(z) > 0 Then ts.WriteLine ""Z"" & z
   EventInfo ts, ""*doc*"", OpenEvent(doc), ""OPEN""
+  Set cev = Nothing
+  On Error Resume Next
+  Set cev = CloseEvent(doc)
+  If Err.Number <> 0 Then
+    Err.Clear
+    Set cev = Nothing
+  End If
+  On Error GoTo 0
+  If Not cev Is Nothing Then EventInfo ts, ""*close*"", cev, ToS(cev.EventName)
   For i = 1 To ops.Count
     f = Split(ops(i), vbTab)
     If f(0) = ""mark"" Then mark = f(1)
@@ -840,7 +863,7 @@ Private Sub DoSnap(ts As Object, doc As Object, ops As Collection)
         ts.WriteLine ""O"" & vbTab & Esc(nm) & vbTab & ""b0""
       Else
         ln = ""O"" & vbTab & Esc(nm) & vbTab & ""b1"" & vbTab & Esc(o.Type)
-        For Each pn In Array(""Left"", ""Top"", ""Width"", ""Height"", ""Visible"", ""Transparency"", ""GraphicList"", ""PictureName"", ""Text"", ""PicReferenced"", ""UserData"", ""BoxType"", ""EditAtOnce"", ""FillStyle"", ""BackColor"", ""Layer"")
+        For Each pn In Array(""Left"", ""Top"", ""Width"", ""Height"", ""Visible"", ""Transparency"", ""GraphicList"", ""PictureName"", ""Text"", ""PicReferenced"", ""UserData"", ""BoxType"", ""EditAtOnce"", ""FillStyle"", ""BackColor"", ""Layer"", ""OnTop"", ""IndependentWindow"")
           rc = GetProp(o, CStr(pn), v)
           If rc = 0 Then ln = ln & vbTab & Tg(v) Else ln = ln & vbTab & ""n""
         Next

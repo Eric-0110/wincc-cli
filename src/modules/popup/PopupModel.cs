@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
@@ -153,7 +153,7 @@ namespace CliAnything.WinCC.Modules.Popups
     }
 
     /// <summary>Writes and verifies the generated objects of one picture.</summary>
-    public sealed class PopupWriter
+    public sealed partial class PopupWriter
     {
         readonly PopupConfig c; readonly Application app;
         public PopupWriter(PopupConfig config, Application application) { c = config; app = application; }

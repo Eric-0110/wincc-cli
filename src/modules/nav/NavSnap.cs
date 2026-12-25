@@ -31,11 +31,13 @@ namespace CliAnything.WinCC.Modules.Nav
     /// <summary>What the Graphics Designer holds for a picture, read in one pass inside the Designer (op=snap): the checks then run in memory.</summary>
     public sealed class Snap
     {
-        public static readonly string[] PropNames = { "Left", "Top", "Width", "Height", "Visible", "Transparency", "GraphicList", "PictureName", "Text", "PicReferenced", "UserData", "BoxType", "EditAtOnce", "FillStyle", "BackColor", "Layer" };
+        public static readonly string[] PropNames = { "Left", "Top", "Width", "Height", "Visible", "Transparency", "GraphicList", "PictureName", "Text", "PicReferenced", "UserData", "BoxType", "EditAtOnce", "FillStyle", "BackColor", "Layer", "OnTop", "IndependentWindow" };
         public int W, H, Count;
         public readonly List<string> Z = new List<string>();
         public readonly Dictionary<string, ObjSnap> Objs = new Dictionary<string, ObjSnap>(StringComparer.Ordinal);
         public EvSnap Open = new EvSnap();
+        /// <summary>The picture-close event (null when the picture has none) and its name.</summary>
+        public EvSnap Close; public string CloseName = "";
         /// <summary>Objects whose UserData contains the requested mark: name and Visible.</summary>
         public readonly List<KeyValuePair<string, bool>> Marked = new List<KeyValuePair<string, bool>>();
 
@@ -108,7 +110,7 @@ namespace CliAnything.WinCC.Modules.Nav
                     {
                         string name = VbaHost.Unesc(f[1]), ev = VbaHost.Unesc(f[2]);
                         var e = new EvSnap(); evs[name + "|" + ev] = e;
-                        if (name == "*doc*") s.Open = e; else { ObjSnap o; if (s.Objs.TryGetValue(name, out o)) o.Ev[ev] = e; }
+                        if (name == "*doc*") s.Open = e; else if (name == "*close*") { s.Close = e; s.CloseName = ev; } else { ObjSnap o; if (s.Objs.TryGetValue(name, out o)) o.Ev[ev] = e; }
                         break;
                     }
                     case "A":

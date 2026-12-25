@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections;
 using System.Collections.Generic;
 using System.Globalization;
@@ -86,8 +86,12 @@ namespace CliAnything.WinCC.Modules.Popups
                     try
                     {
                         var d = new Designer(app, doc);
-                        int removed = wr.RemoveGenerated(d);
-                        try { wr.Write(d, p); doc.Selection.DeselectAll(); doc.Save(); }
+                        int removed = 0;
+                        try
+                        {
+                            using (Prof.Scope("popup: write " + p.Name)) { if (!(VbaHost.Enabled && wr.WriteInDesigner(d, p, out removed))) { removed = wr.RemoveGenerated(d); wr.Write(d, p); } }
+                            doc.Selection.DeselectAll(); doc.Save();
+                        }
                         catch (Exception)
                         {
                             Console.WriteLine("not saved: " + p.Name + " keeps its previous version");
@@ -189,7 +193,8 @@ namespace CliAnything.WinCC.Modules.Popups
                 bool here; Document doc = Backend.Open(app, p.Name, false, out here);
                 try
                 {
-                    var mine = wr.Verify(new Designer(app, doc), p, counts);
+                    var dz = new Designer(app, doc);
+                    List<string> mine; using (Prof.Scope("popup: verify " + p.Name)) mine = (VbaHost.Enabled ? wr.VerifyFast(dz, p, counts) : null) ?? wr.Verify(dz, p, counts);
                     bad.AddRange(mine);
                     if (mine.Count == 0) st.Record("pic:" + p.Name, Signature(p), StepState.Pictures(new[] { p.Name })); else st.Forget("pic:" + p.Name);
                 }

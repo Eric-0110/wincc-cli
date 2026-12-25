@@ -59,6 +59,12 @@ namespace CliAnything.WinCC.Modules.Nav
             foreach (var l in links) Connect(name, l, defaultTag);
         }
 
+        /// <summary>The picture-close event: emptied, then one direct connection (Kit.Clear + Kit.Connect).</summary>
+        public void CloseConnect(Link l, string defaultTag)
+        {
+            if (l.ToTag) Op("closeconnect", VbaHost.Esc(l.Constant), "tag", l.Tag ?? defaultTag, "");
+            else Op("closeconnect", VbaHost.Esc(l.Constant), "prop", l.Window, "PictureName");
+        }
         public void OpenConnect(string constant, string tag) { Op("openconnect", VbaHost.Esc(constant), tag); }
         public void CopyProps(string src, string dst, IEnumerable<string> props) { Op("copyprops", src, dst, string.Join(",", props)); }
         public void CopyLang(string src, string dst) { Op("copylang", src, dst); }

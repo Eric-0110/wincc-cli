@@ -44,6 +44,7 @@ foreach ($pair in @(@('HMIGenObjects.dll', 'Interop.HMIGenObjects.dll'), @('CCVB
 & (Join-Path $root 'figma2pdl\build.ps1') -Quiet -WinccBin $wincc
 Copy-Item -LiteralPath (Join-Path $root 'figma2pdl\bin\Figma2Pdl.dll') -Destination $bin -Force
 
+& (Join-Path $root 'tools\gen-vba-source.ps1')   # src\utils\vba\helper.vba -> VbaSource.cs
 $sources = @(Get-ChildItem -LiteralPath (Join-Path $root 'src') -Filter *.cs -Recurse | ForEach-Object { $_.FullName })
 if ($sources.Count -eq 0) { throw 'no *.cs files in src' }
 $out = Join-Path $bin 'cli-anything-wincc.exe'

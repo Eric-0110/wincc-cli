@@ -279,13 +279,13 @@ namespace CliAnything.WinCC.Utils
         }
 
         /// <summary>Waits until the graphics Runtime shows its window (start picture loading).</summary>
-        public static Process WaitRuntimeWindow(int seconds)
+        public static Process WaitRuntimeWindow(int seconds, int settleSeconds = 5)
         {
             DateTime end = DateTime.Now.AddSeconds(seconds);
             while (DateTime.Now < end)
             {
                 Process p = Process.GetProcessesByName("PdlRt").FirstOrDefault();
-                if (p != null) { p.Refresh(); if (p.MainWindowHandle != IntPtr.Zero) { Thread.Sleep(5000); return p; } }
+                if (p != null) { p.Refresh(); if (p.MainWindowHandle != IntPtr.Zero) { using (Prof.Scope("restart: wait after the window appeared (--settle)")) Thread.Sleep(Math.Max(0, settleSeconds) * 1000); return p; } }
                 Thread.Sleep(1000);
             }
             throw new CliException("the Runtime window did not appear within " + seconds + " s");

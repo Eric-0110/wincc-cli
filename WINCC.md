@@ -243,4 +243,7 @@ picture capture B-Overview.Pdl                                      # 真实渲�
 | VBA 里的写法 | 全部用 `As Object` 晚绑定（不依赖类型库名字）；`On Error Resume Next` 里的错误在编辑器进程内部处理很便宜；`Documents.Item("名字")` 不接受文件名，要遍历 `Documents` 比较 `Name`；`Timer` 精度约 15 ms，计时要重复多次取平均；过程里不要写 `On Error GoTo 某标签` 却没有这个标签，错误向上传到调用者的处理 |
 | “同一类型的对象属性相同”不成立 | `HMIGroup` 带有它所含对象的属性（有的组有 `Text`，有的没有），所以不能按类型记住“没有 Text”。其它类型（矩形、线、文字……）可以 |
 | 编辑器里的动态对话框 | 创建约 55 ms、`ElseCase` 59 ms、每行 49 ms、`Compiled` 62 ms，在编辑器进程内部跑一样慢（实测：COM 52 – 66 ms、VBA 49 – 63 ms），所以这部分搬进去没有收益；属性查找 + 写值则 COM 3.8 – 5 ms、VBA 0.02 ms。`nav apply`（9 张画面，100 s）：动态对话框 38 s，属性查找和写值约 30 s，校验约 30 s |
-| 超时 | 默认 60 s（`WINCC_CLI_VBA_TIMEOUT`）。失败后写 `.bad`，之后的命令直接走 COM，直到删除该文件 |
+| 在编辑器里生成画面（12-25 实测） | 宏按操作清单执行：`add`（建对象并设位置大小）、`set` / `tryset`（设属性，按原值的类型转换；`tryset` 属性不存在就跳过）、`dialog`（删旧动态、`CreateDynamic`、`ResultType`、`ElseCase`、逐行 `Add`、触发器改成“变化时”、检查 `Compiled`）、`connect` / `clearev` / `openconnect`（直接连接）、`docprop`、`deselect`；值带类型前缀（`b1` `i123` `d1.5` `s文字` `n`），换行和制表符转义。第一个失败的操作返回 `#error op N …`，C# 抛异常，画面不保存。画面本身用 COM `Documents.Add` 建、`SaveAs` 存 |
+| 一次读回整张画面 | 宏的 `snap`：画面宽高、对象数、z 序、每个对象的几个属性、每个动态对话框（表达式、`Compiled`、触发器、`ElseCase`、每一行）、每个事件的动作（直接连接的来源和目标）。动态对话框里 `Compiled` 约 76 ms、触发器约 71 ms，其它几乎为零，所以 101 个对话框的回读最少 15 s |
+| 为什么 `nav apply` 只快了三分之一 | 9 张画面 112 s → 74 s：对象创建、属性、连接从约 20 s 降到不到 1 s，校验从 41 s 降到 20 s，但动态对话框的创建和写表在编辑器里面一样慢（41 s），起始画面 `Main` 还在走 COM（约 18 s） |
+| 运行系统重启 | `Activate` 约 13 s（WinCC 自己）、`Deactivate` 约 2 s；窗口出现后固定等 5 s，现在 `--settle` 可调 || 超时 | 默认 60 s（`WINCC_CLI_VBA_TIMEOUT`）。失败后写 `.bad`，之后的命令直接走 COM，直到删除该文件 |

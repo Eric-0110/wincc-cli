@@ -29,7 +29,51 @@ namespace CliAnything.WinCC.Utils
         static string Dir { get { return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), @"cli-anything-wincc\vba"); } }
         static string ReqFile { get { return Path.Combine(Dir, "req.txt"); } }
         static string RespFile { get { return Path.Combine(Dir, "resp.txt"); } }
-        static string Source() { return VbaSource.Code.Replace("<<REQ>>", ReqFile).Replace("<<RESP>>", RespFile); }
+        static string N(object e) { return ((int)e).ToString(System.Globalization.CultureInfo.InvariantCulture); }
+
+        /// <summary>The macro with the file paths and the numeric values of the Designer's enumerations filled in (VBA has no access to the type library names).</summary>
+        static string Source()
+        {
+            return VbaSource.Code.Replace("<<REQ>>", ReqFile).Replace("<<RESP>>", RespFile)
+                .Replace("<<C_EVT_OPEN>>", N(HMIEventType.hmiEventTypePictureOpen))
+                .Replace("<<C_ACT_DIRECT>>", N(HMIActionCreationType.hmiActionCreationTypeDirectConnection))
+                .Replace("<<C_SRC_CONST>>", N(HMISourceType.hmiSourceTypeConstant))
+                .Replace("<<C_DST_VAR>>", N(HMIDestType.hmiDestTypeVariableDirect))
+                .Replace("<<C_DST_PROP>>", N(HMIDestType.hmiDestTypeProperty))
+                .Replace("<<C_DYN_DIALOG>>", N(HMIDynamicCreationType.hmiDynamicCreationTypeDynamicDialog))
+                .Replace("<<C_RES_ANALOG>>", N(HMIResultType.hmiResultTypeAnalog))
+                .Replace("<<C_CYC_ONCHANGE>>", N(HMIVariableCycleType.hmiVariableCycleTypeOnChange))
+                .Replace("<<C_STATE_DIALOG>>", N(HMIDynamicStateType.hmiDynamicStateTypeDynamicDialog));
+        }
+
+        /// <summary>Runs op lines (add / set / dialog / connect ...) on an open document inside the Designer. True = all done; false = see LastError (when Enabled is still true the helper works and an op failed).</summary>
+        public static bool Apply(Application app, string docName, List<string> ops)
+        {
+            var req = new List<string> { "op=apply", "doc=" + docName };
+            req.AddRange(ops.Select(o => "@" + o));
+            return Run(app, req.ToArray()) != null;
+        }
+
+        /// <summary>Reads back the named objects (properties, dynamic dialogs, events) and the picture itself in one pass; request lines "obj TAB name TAB dynamic properties TAB events".</summary>
+        public static List<string> Snap(Application app, string docName, List<string> objLines)
+        {
+            var req = new List<string> { "op=snap", "doc=" + docName };
+            req.AddRange(objLines.Select(o => "@obj\t" + o));
+            return Run(app, req.ToArray());
+        }
+
+        public static string Esc(string s) { return s.Replace("\\", "\\\\").Replace("\t", "\\t").Replace("\r", "\\r").Replace("\n", "\\n"); }
+
+        /// <summary>A value as the macro reads it back (see Untg in helper.vba).</summary>
+        public static string Tag(object v)
+        {
+            if (v == null) return "n";
+            if (v is bool) return (bool)v ? "b1" : "b0";
+            if (v is string) return "s" + Esc((string)v);
+            if (v is int || v is short || v is byte || v is sbyte || v is ushort) return "i" + Convert.ToInt32(v, System.Globalization.CultureInfo.InvariantCulture).ToString(System.Globalization.CultureInfo.InvariantCulture);
+            if (v is long || v is uint) { long l = Convert.ToInt64(v, System.Globalization.CultureInfo.InvariantCulture); if (l >= int.MinValue && l <= int.MaxValue) return "i" + l.ToString(System.Globalization.CultureInfo.InvariantCulture); }
+            return "d" + Convert.ToDouble(v, System.Globalization.CultureInfo.InvariantCulture).ToString("R", System.Globalization.CultureInfo.InvariantCulture);
+        }
 
         static string Hash(string s)
         {

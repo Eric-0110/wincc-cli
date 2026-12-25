@@ -1,6 +1,6 @@
 ﻿namespace CliAnything.WinCC.Utils
 {
-    /// <summary>The VBA helper that runs inside the Graphics Designer (see VbaHost). Paths are filled in when the helper document is generated.</summary>
+    /// <summary>GENERATED from src\utils\vba\helper.vba by tools\gen-vba-source.ps1 (build.ps1 runs it). The VBA helper that runs inside the Graphics Designer (see VbaHost).</summary>
     public static class VbaSource
     {
         public const string Code = @"Option Explicit
@@ -216,22 +216,365 @@ Private Sub DoProbe(ts As Object, doc As Object)
   ts.WriteLine ""#end""
 End Sub
 
+Private Function Unesc(ByVal s As String) As String
+  Dim i As Long, c As String, d As String, r As String
+  If InStr(s, ""\"") = 0 Then
+    Unesc = s
+    Exit Function
+  End If
+  i = 1
+  Do While i <= Len(s)
+    c = Mid$(s, i, 1)
+    If c = ""\"" And i < Len(s) Then
+      i = i + 1
+      d = Mid$(s, i, 1)
+      Select Case d
+        Case ""t"": r = r & vbTab
+        Case ""r"": r = r & vbCr
+        Case ""n"": r = r & vbLf
+        Case Else: r = r & d
+      End Select
+    Else
+      r = r & c
+    End If
+    i = i + 1
+  Loop
+  Unesc = r
+End Function
+
+Private Function Untg(ByVal t As String) As Variant
+  Dim v As String
+  If Len(t) = 0 Then
+    Untg = Empty
+    Exit Function
+  End If
+  v = Mid$(t, 2)
+  Select Case Left$(t, 1)
+    Case ""n"": Untg = Empty
+    Case ""b"": Untg = (v = ""1"")
+    Case ""i"": Untg = CLng(v)
+    Case ""d"": Untg = Val(v)
+    Case Else: Untg = Unesc(v)
+  End Select
+End Function
+
+Private Function Coerce(old As Variant, v As Variant) As Variant
+  If IsEmpty(old) Or IsNull(old) Or IsEmpty(v) Or IsNull(v) Then
+    Coerce = v
+    Exit Function
+  End If
+  Select Case VarType(old)
+    Case vbBoolean: Coerce = CBool(v)
+    Case vbInteger, vbLong, vbByte: Coerce = CLng(v)
+    Case vbSingle, vbDouble: Coerce = CDbl(v)
+    Case vbString: Coerce = CStr(v)
+    Case Else: Coerce = v
+  End Select
+End Function
+
+Private Function PropOf(o As Object, ByVal pn As String) As Object
+  Dim p As Object
+  Set p = o.Properties(pn)
+  If p Is Nothing Then Err.Raise 5, , ""no property "" & pn
+  If StrComp(p.Name, pn, vbTextCompare) <> 0 Then Err.Raise 5, , ""no property "" & pn
+  Set PropOf = p
+End Function
+
+Private Sub SetP(o As Object, ByVal pn As String, ByVal v As Variant)
+  Dim p As Object, old As Variant
+  Set p = PropOf(o, pn)
+  old = Empty
+  On Error Resume Next
+  old = p.value
+  If Err.Number <> 0 Then
+    Err.Clear
+    old = Empty
+  End If
+  On Error GoTo 0
+  p.value = Coerce(old, v)
+End Sub
+
+Private Function FindEvent(o As Object, ByVal en As String) As Object
+  Dim ev As Object
+  For Each ev In o.Events
+    If StrComp(ev.EventName, en, vbBinaryCompare) = 0 Then
+      Set FindEvent = ev
+      Exit Function
+    End If
+  Next
+  Err.Raise 5, , ""no event "" & en
+End Function
+
+Private Function OpenEvent(doc As Object) As Object
+  Dim ev As Object
+  For Each ev In doc.Events
+    If ev.EventType = <<C_EVT_OPEN>> Then
+      Set OpenEvent = ev
+      Exit Function
+    End If
+  Next
+  Err.Raise 5, , ""no picture-open event""
+End Function
+
+Private Sub ClearActions(ev As Object)
+  Dim i As Long
+  For i = ev.Actions.Count To 1 Step -1
+    ev.Actions.Item(i).Delete
+  Next
+End Sub
+
+Private Sub AddConnection(ev As Object, ByVal cst As String, ByVal kind As String, ByVal dstObj As String, ByVal dstAuto As String)
+  Dim a As Object
+  Set a = ev.Actions.AddAction(<<C_ACT_DIRECT>>)
+  a.SourceLink.Type = <<C_SRC_CONST>>
+  a.SourceLink.ObjectName = cst
+  If kind = ""tag"" Then
+    a.DestinationLink.Type = <<C_DST_VAR>>
+    a.DestinationLink.ObjectName = dstObj
+  Else
+    a.DestinationLink.Type = <<C_DST_PROP>>
+    a.DestinationLink.ObjectName = dstObj
+    a.DestinationLink.AutomationName = dstAuto
+  End If
+End Sub
+
+Private Sub RemoveDyn(p As Object)
+  Dim st As Long
+  On Error Resume Next
+  st = 0
+  st = p.DynamicStateType
+  If Err.Number <> 0 Then
+    Err.Clear
+    st = 0
+  End If
+  On Error GoTo 0
+  If st <> 0 Then p.DeleteDynamic
+End Sub
+
+Private Sub DoDialog(doc As Object, f() As String)
+  Dim o As Object, p As Object, dd As Object, n As Long, i As Long, tr As Object, col As Collection
+  Set o = doc.HMIObjects.Item(f(1))
+  Set p = PropOf(o, f(2))
+  RemoveDyn p
+  Set dd = p.CreateDynamic(<<C_DYN_DIALOG>>, Unesc(f(3)))
+  dd.ResultType = <<C_RES_ANALOG>>
+  dd.AnalogResultInfos.ElseCase = Untg(f(4))
+  n = CLng(Untg(f(5)))
+  For i = 0 To n - 1
+    dd.AnalogResultInfos.Add CDbl(Untg(f(6 + 2 * i))), Untg(f(7 + 2 * i))
+  Next
+  Set col = New Collection
+  For Each tr In dd.Trigger.VariableTriggers
+    col.Add tr
+  Next
+  For Each tr In col
+    If tr.CycleType <> <<C_CYC_ONCHANGE>> Then tr.CycleType = <<C_CYC_ONCHANGE>>
+  Next
+  If Not dd.Compiled Then Err.Raise 5, , f(1) & ""."" & f(2) & "": the dynamic dialog does not compile""
+End Sub
+
+Private Function ExecOp(doc As Object, f() As String) As String
+  Dim o As Object
+  On Error GoTo Fail
+  Select Case f(0)
+    Case ""docprop""
+      doc.Properties(f(1)).value = Coerce(doc.Properties(f(1)).value, Untg(f(2)))
+    Case ""trydocprop""
+      On Error Resume Next
+      doc.Properties(f(1)).value = Untg(f(2))
+      Err.Clear
+      On Error GoTo Fail
+    Case ""add""
+      Set o = doc.HMIObjects.AddHMIObject(f(2), f(1))
+      SetP o, ""Left"", Untg(f(3))
+      SetP o, ""Top"", Untg(f(4))
+      SetP o, ""Width"", Untg(f(5))
+      SetP o, ""Height"", Untg(f(6))
+    Case ""set""
+      Set o = doc.HMIObjects.Item(f(1))
+      SetP o, f(2), Untg(f(3))
+    Case ""tryset""
+      On Error Resume Next
+      Set o = doc.HMIObjects.Item(f(1))
+      SetP o, f(2), Untg(f(3))
+      Err.Clear
+      On Error GoTo Fail
+    Case ""dialog""
+      DoDialog doc, f
+    Case ""clearev""
+      Set o = doc.HMIObjects.Item(f(1))
+      ClearActions FindEvent(o, f(2))
+    Case ""connect""
+      Set o = doc.HMIObjects.Item(f(1))
+      AddConnection FindEvent(o, f(2)), Unesc(f(3)), f(4), f(5), f(6)
+    Case ""openconnect""
+      AddConnection OpenEvent(doc), Unesc(f(1)), ""tag"", f(2), """"
+    Case ""del""
+      doc.HMIObjects.Item(f(1)).Delete
+    Case ""rmdyn""
+      Set o = doc.HMIObjects.Item(f(1))
+      RemoveDyn PropOf(o, f(2))
+    Case ""deselect""
+      doc.Selection.DeselectAll
+    Case Else
+      Err.Raise 5, , ""unknown op "" & f(0)
+  End Select
+  ExecOp = """"
+  Exit Function
+Fail:
+  ExecOp = Err.Number & "" "" & Err.Description
+End Function
+
+Private Sub DoApply(ts As Object, doc As Object, ops As Collection)
+  Dim i As Long, f() As String, m As String, nm As String
+  For i = 1 To ops.Count
+    f = Split(ops(i), vbTab)
+    m = ExecOp(doc, f)
+    If Len(m) > 0 Then
+      nm = """"
+      If UBound(f) >= 1 Then nm = f(1)
+      ts.WriteLine ""#error op "" & i & "" ("" & f(0) & "" "" & Esc(nm) & ""): "" & m
+      Exit Sub
+    End If
+  Next
+  ts.WriteLine ""#ok""
+  ts.WriteLine ""done "" & ops.Count
+  ts.WriteLine ""#end""
+End Sub
+
+Private Sub DynInfo(ts As Object, ByVal nm As String, o As Object, ByVal pn As String)
+  Dim p As Object, st As Long, dd As Object, n As Long, k As Long, cyc As String, tr As Object, inf As Object, hd As String
+  hd = ""D"" & vbTab & Esc(nm) & vbTab & Esc(pn) & vbTab
+  On Error Resume Next
+  Set p = Nothing
+  Set p = o.Properties(pn)
+  If Err.Number <> 0 Or p Is Nothing Then
+    Err.Clear
+    ts.WriteLine hd & ""i-1""
+    Exit Sub
+  End If
+  st = 0
+  st = p.DynamicStateType
+  If Err.Number <> 0 Then
+    Err.Clear
+    st = 0
+  End If
+  If st <> <<C_STATE_DIALOG>> Then
+    ts.WriteLine hd & ""i"" & CStr(st)
+    Exit Sub
+  End If
+  Set dd = Nothing
+  Set dd = p.Dynamic
+  If Err.Number <> 0 Or dd Is Nothing Then
+    Err.Clear
+    ts.WriteLine hd & ""i-2""
+    Exit Sub
+  End If
+  On Error GoTo 0
+  cyc = """"
+  For Each tr In dd.Trigger.VariableTriggers
+    If Len(cyc) > 0 Then cyc = cyc & "",""
+    cyc = cyc & CStr(tr.CycleType)
+  Next
+  n = dd.AnalogResultInfos.Count
+  ts.WriteLine hd & ""i"" & CStr(st) & vbTab & Esc(ToS(dd.SourceCode)) & vbTab & Tg(dd.Compiled) & vbTab & cyc & vbTab & Tg(n) & vbTab & Tg(dd.AnalogResultInfos.ElseCase)
+  For k = 1 To n
+    Set inf = dd.AnalogResultInfos.Item(k)
+    ts.WriteLine ""R"" & vbTab & Esc(nm) & vbTab & Esc(pn) & vbTab & Tg(inf.RangeTo) & vbTab & Tg(inf.value)
+  Next
+End Sub
+
+Private Sub EventInfo(ts As Object, ByVal nm As String, ev As Object, ByVal en As String)
+  Dim n As Long, k As Long, a As Object, tn As String, ln As String
+  n = ev.Actions.Count
+  ts.WriteLine ""E"" & vbTab & Esc(nm) & vbTab & Esc(en) & vbTab & Tg(n)
+  For k = 1 To n
+    Set a = ev.Actions.Item(k)
+    tn = TypeName(a)
+    ln = ""A"" & vbTab & Esc(nm) & vbTab & Esc(en) & vbTab & Tg(k) & vbTab & Esc(tn)
+    If InStr(tn, ""DirectConnection"") > 0 Then
+      ln = ln & vbTab & Tg(a.SourceLink.Type) & vbTab & Esc(ToS(a.SourceLink.ObjectName)) & vbTab & Esc(ToS(a.SourceLink.AutomationName))
+      ln = ln & vbTab & Tg(a.DestinationLink.Type) & vbTab & Esc(ToS(a.DestinationLink.ObjectName)) & vbTab & Esc(ToS(a.DestinationLink.AutomationName))
+    End If
+    ts.WriteLine ln
+  Next
+End Sub
+
+Private Sub DoSnap(ts As Object, doc As Object, ops As Collection)
+  Dim i As Long, f() As String, o As Object, nm As String, ln As String, rc As Long, v As Variant
+  Dim pn As Variant, dp As Variant, en As Variant, z As String, c As Long
+  ts.WriteLine ""#ok""
+  ts.WriteLine ""S"" & vbTab & Tg(doc.Properties(""Width"").value) & vbTab & Tg(doc.Properties(""Height"").value) & vbTab & Tg(doc.HMIObjects.Count)
+  z = """"
+  c = 0
+  For Each o In doc.HMIObjects
+    z = z & vbTab & Esc(ToS(o.ObjectName.value))
+    c = c + 1
+    If c Mod 100 = 0 Then
+      ts.WriteLine ""Z"" & z
+      z = """"
+    End If
+  Next
+  If Len(z) > 0 Then ts.WriteLine ""Z"" & z
+  EventInfo ts, ""*doc*"", OpenEvent(doc), ""OPEN""
+  For i = 1 To ops.Count
+    f = Split(ops(i), vbTab)
+    If f(0) = ""obj"" Then
+      nm = f(1)
+      Set o = Nothing
+      On Error Resume Next
+      Set o = doc.HMIObjects.Item(nm)
+      If Err.Number <> 0 Then
+        Err.Clear
+        Set o = Nothing
+      End If
+      On Error GoTo 0
+      If o Is Nothing Then
+        ts.WriteLine ""O"" & vbTab & Esc(nm) & vbTab & ""b0""
+      Else
+        ln = ""O"" & vbTab & Esc(nm) & vbTab & ""b1"" & vbTab & Esc(o.Type)
+        For Each pn In Array(""Left"", ""Top"", ""Width"", ""Height"", ""Visible"", ""Transparency"", ""GraphicList"", ""PictureName"", ""Text"")
+          rc = GetProp(o, CStr(pn), v)
+          If rc = 0 Then ln = ln & vbTab & Tg(v) Else ln = ln & vbTab & ""n""
+        Next
+        ts.WriteLine ln
+        If Len(f(2)) > 0 Then
+          For Each dp In Split(f(2), "","")
+            DynInfo ts, nm, o, CStr(dp)
+          Next
+        End If
+        If Len(f(3)) > 0 Then
+          For Each en In Split(f(3), "","")
+            EventInfo ts, nm, FindEvent(o, CStr(en)), CStr(en)
+          Next
+        End If
+      End If
+    End If
+  Next
+  ts.WriteLine ""#end""
+End Sub
+
 Private Sub Document_Opened(CancelForwarding As Boolean)
-  Dim fso As Object, ts As Object, rq As Object, ln As String, k As Long, msg As String
+  Dim fso As Object, ts As Object, rq As Object, ln As String, k As Long, msg As String, ops As Collection
   Dim op As String, docName As String, props As String, scripts As Boolean, doc As Object, t0 As Double
   On Error GoTo Fail
+  Set ops = New Collection
   Set fso = CreateObject(""Scripting.FileSystemObject"")
   Set rq = fso.OpenTextFile(REQ, 1, False, -1)
   Do While Not rq.AtEndOfStream
     ln = rq.ReadLine
-    k = InStr(ln, ""="")
-    If k > 0 Then
-      Select Case Left$(ln, k - 1)
-        Case ""op"": op = Mid$(ln, k + 1)
-        Case ""doc"": docName = Mid$(ln, k + 1)
-        Case ""props"": props = Mid$(ln, k + 1)
-        Case ""scripts"": scripts = (Mid$(ln, k + 1) = ""1"")
-      End Select
+    If Left$(ln, 1) = ""@"" Then
+      ops.Add Mid$(ln, 2)
+    Else
+      k = InStr(ln, ""="")
+      If k > 0 Then
+        Select Case Left$(ln, k - 1)
+          Case ""op"": op = Mid$(ln, k + 1)
+          Case ""doc"": docName = Mid$(ln, k + 1)
+          Case ""props"": props = Mid$(ln, k + 1)
+          Case ""scripts"": scripts = (Mid$(ln, k + 1) = ""1"")
+        End Select
+      End If
     End If
   Loop
   rq.Close
@@ -255,6 +598,8 @@ Private Sub Document_Opened(CancelForwarding As Boolean)
       Case ""dump"": DoDump ts, doc, props, scripts
       Case ""texts"": DoTexts ts, doc
       Case ""probe"": DoProbe ts, doc
+      Case ""snap"": DoSnap ts, doc, ops
+      Case ""apply"": DoApply ts, doc, ops
       Case Else: Err.Raise 5, , ""unknown op "" & op
     End Select
   End If

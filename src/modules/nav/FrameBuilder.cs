@@ -146,7 +146,7 @@ namespace CliAnything.WinCC.Modules.Nav
     }
 
     /// <summary>Writes the three-level framework into WinCC: generated frame pictures (whole) and Start (in place).</summary>
-    public sealed class FrameBuilder
+    public sealed partial class FrameBuilder
     {
         readonly NavModel m;
         readonly Application app;
@@ -315,6 +315,7 @@ namespace CliAnything.WinCC.Modules.Nav
                 open.Close();
             }
             var before = new HashSet<string>(Directory.GetFiles(gracs).Select(Path.GetFileName), StringComparer.OrdinalIgnoreCase);
+            if (VbaHost.Enabled && WriteInDesigner(p, path)) { CleanStaged(before); return; }   // false: the helper is not available, the COM way below
             Document doc; using (Prof.Scope("nav write: new document")) doc = app.Documents.Add(HMIOpenDocumentType.hmiOpenDocumentTypeVisible);
             bool saved = false;
             try
@@ -337,12 +338,17 @@ namespace CliAnything.WinCC.Modules.Nav
                 Say("wrote " + p.Name + " (" + p.Role + "): " + p.Objects.Count + " objects" + (p.OpenCode != null ? ", on open " + tag + " = " + p.OpenCode : ""));
             }
             finally { try { doc.Close(); } catch (Exception) { } }
-            if (saved)
-                foreach (string n in staged)
-                {
-                    string copy = Path.Combine(gracs, n);
-                    if (!before.Contains(n) && File.Exists(copy)) { try { File.Delete(copy); } catch (IOException) { } catch (UnauthorizedAccessException) { } }
-                }
+            if (saved) CleanStaged(before);
+        }
+
+        /// <summary>Background images copied into GraCS while a picture was written are removed again.</summary>
+        void CleanStaged(HashSet<string> before)
+        {
+            foreach (string n in staged)
+            {
+                string copy = Path.Combine(gracs, n);
+                if (!before.Contains(n) && File.Exists(copy)) { try { File.Delete(copy); } catch (IOException) { } catch (UnauthorizedAccessException) { } }
+            }
         }
 
 

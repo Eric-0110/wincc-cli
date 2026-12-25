@@ -26,9 +26,9 @@ namespace CliAnything.WinCC.Commands
         {
             r.Group("runtime", "WinCC Runtime: status (stale pictures), start/stop/restart, capture the real Runtime window");
             r.Add(new Command { Group = "runtime", Name = "status", Summary = "Graphics Runtime running since when; GraCS pictures changed after that (Runtime still shows the old ones)", Run = Status });
-            r.Add(new Command { Group = "runtime", Name = "start", Options = "timeout=", Mutating = true, Summary = "Activate the project and wait for the Runtime window", Run = Start });
+            r.Add(new Command { Group = "runtime", Name = "start", Options = "timeout=,settle=", Mutating = true, Summary = "Activate the project and wait for the Runtime window", Run = Start });
             r.Add(new Command { Group = "runtime", Name = "stop", Options = "timeout=", Mutating = true, Summary = "Deactivate the project", Run = Stop });
-            r.Add(new Command { Group = "runtime", Name = "restart", Options = "timeout=,hard,force", Mutating = true,
+            r.Add(new Command { Group = "runtime", Name = "restart", Options = "timeout=,hard,force,settle=", Mutating = true,
                 Summary = "Deactivate + activate so Runtime reloads pictures/lists (internal tags restart). --hard: close WinCC completely (CCCleaner), reopen, activate", Run = Restart });
             r.Add(new Command { Group = "runtime", Name = "capture", Options = "out=", Summary = "Screenshot of the Runtime window (PNG)", Run = Capture });
         }
@@ -71,7 +71,7 @@ namespace CliAnything.WinCC.Commands
                 data["recovered"] = "deactivated a project that was activated without a graphics Runtime";
             }
             WinccControl.SetActivated(true, t);
-            data["started"] = WinccControl.WaitRuntimeWindow(t).StartTime.ToString("yyyy-MM-dd HH:mm:ss");
+            data["started"] = WinccControl.WaitRuntimeWindow(t, a.Int("settle", 5)).StartTime.ToString("yyyy-MM-dd HH:mm:ss");
             return 0;
         }
 
@@ -113,20 +113,21 @@ namespace CliAnything.WinCC.Commands
                 {
                     Console.WriteLine("activating ...");
                     WinccControl.SetActivated(true, t);
-                    p = WinccControl.WaitRuntimeWindow(t);
+                    p = WinccControl.WaitRuntimeWindow(t, a.Int("settle", 5));
                 }
                 data["started"] = p.StartTime.ToString("yyyy-MM-dd HH:mm:ss");
                 return 0;
             }
-            if (WinccControl.IsActivated(30))
+            bool active; using (Prof.Scope("restart: is it activated")) active = WinccControl.IsActivated(30);
+            if (active)
             {
                 Console.WriteLine("deactivating ...");
-                WinccControl.SetActivated(false, t);
-                WaitNoRuntime(t);
+                using (Prof.Scope("restart: Deactivate call")) WinccControl.SetActivated(false, t);
+                using (Prof.Scope("restart: wait until PdlRt has gone")) WaitNoRuntime(t);
             }
             Console.WriteLine("activating ...");
-            WinccControl.SetActivated(true, t);
-            data["started"] = WinccControl.WaitRuntimeWindow(t).StartTime.ToString("yyyy-MM-dd HH:mm:ss");
+            using (Prof.Scope("restart: Activate call")) WinccControl.SetActivated(true, t);
+            data["started"] = WinccControl.WaitRuntimeWindow(t, a.Int("settle", 5)).StartTime.ToString("yyyy-MM-dd HH:mm:ss");
             return 0;
         }
 

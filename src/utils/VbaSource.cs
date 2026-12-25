@@ -8,6 +8,7 @@
 Private Const REQ As String = ""<<REQ>>""
 Private Const RESP As String = ""<<RESP>>""
 Private seen As Object
+Private notes As String
 Private accT As Object, accN As Object
 
 Private Sub Acc(ByVal k As String, ByVal t0 As Double)
@@ -364,6 +365,26 @@ Private Sub RemoveDyn(p As Object)
   If st <> 0 Then p.DeleteDynamic
 End Sub
 
+Private Sub DoVarDirect(doc As Object, f() As String)
+  Dim o As Object, p As Object, st As Long, d As Object
+  Set o = doc.HMIObjects.Item(f(1))
+  Set p = PropOf(o, f(2))
+  On Error Resume Next
+  st = 0
+  st = p.DynamicStateType
+  If Err.Number <> 0 Then
+    Err.Clear
+    st = 0
+  End If
+  On Error GoTo 0
+  If st = <<C_STATE_VARDIRECT>> Then
+    If StrComp(ToS(p.Dynamic.VarName), f(3), vbBinaryCompare) = 0 Then Exit Sub   ' already bound to this tag
+  End If
+  If st <> 0 Then p.DeleteDynamic
+  Set d = p.CreateDynamic(<<C_DYN_VARDIRECT>>, f(3))
+  d.CycleType = <<C_CYC_ONCHANGE>>
+End Sub
+
 Private Sub DoDialog(doc As Object, f() As String)
   Dim o As Object, p As Object, dd As Object, n As Long, i As Long, tr As Object, col As Collection, t0 As Double, late As Boolean
   t0 = Timer
@@ -607,6 +628,22 @@ Private Function ExecOp(doc As Object, f() As String) As String
       CopyLang doc.HMIObjects.Item(f(1)), doc.HMIObjects.Item(f(2))
     Case ""setlang""
       SetLang doc.HMIObjects.Item(f(1)), Unesc(f(2))
+    Case ""vardirect""
+      DoVarDirect doc, f
+    Case ""toback""
+      ActivateView doc
+      doc.Selection.DeselectAll
+      doc.HMIObjects.Item(f(1)).Selected = True
+      doc.Selection.SendToBack
+      doc.Selection.DeselectAll
+    Case ""trygrpadd""
+      On Error Resume Next
+      doc.HMIObjects.Item(f(1)).GroupedHMIObjects.Add f(2)
+      If Err.Number <> 0 Then
+        notes = notes & f(2) & "" left outside group "" & f(1) & "": "" & Err.Description & vbLf
+        Err.Clear
+      End If
+      On Error GoTo Fail
     Case ""setld""
       doc.HMIObjects.Item(f(1)).LDTexts.ItemByLCID(CLng(Untg(f(2)))).DisplayName = Unesc(f(3))
     Case ""vbs""
@@ -636,6 +673,7 @@ Private Sub DoApply(ts As Object, doc As Object, ops As Collection)
   ActivateView doc
   Set tm = CreateObject(""Scripting.Dictionary"")
   Set cn = CreateObject(""Scripting.Dictionary"")
+  notes = """"
   Set accT = CreateObject(""Scripting.Dictionary"")
   Set accN = CreateObject(""Scripting.Dictionary"")
   For i = 1 To ops.Count
@@ -662,6 +700,9 @@ Private Sub DoApply(ts As Object, doc As Object, ops As Collection)
   Next
   For Each k In accT.Keys
     ts.WriteLine ""T"" & vbTab & k & vbTab & accN(k) & vbTab & Format$(accT(k) * 1000, ""0"")
+  Next
+  For Each k In Split(notes, vbLf)
+    If Len(k) > 0 Then ts.WriteLine ""N"" & vbTab & Esc(CStr(k))
   Next
   ts.WriteLine ""done "" & ops.Count
   ts.WriteLine ""#end""
@@ -691,6 +732,14 @@ Private Sub DynInfo(ts As Object, ByVal nm As String, o As Object, ByVal pn As S
     If Err.Number = 0 And Not dd Is Nothing Then
       ts.WriteLine ""V"" & vbTab & Esc(nm) & vbTab & Esc(pn) & vbTab & Tg(dd.Compiled) & vbTab & Esc(ToS(dd.Prototype)) & vbTab & Tg(dd.Trigger.Type) & vbTab & Tg(dd.Trigger.CycleType) & vbTab & Esc(ToS(dd.SourceCode))
     End If
+    Err.Clear
+    Exit Sub
+  End If
+  If st = <<C_STATE_VARDIRECT>> Then
+    ts.WriteLine hd & ""i"" & CStr(st)
+    Set dd = Nothing
+    Set dd = p.Dynamic
+    If Err.Number = 0 And Not dd Is Nothing Then ts.WriteLine ""W"" & vbTab & Esc(nm) & vbTab & Esc(pn) & vbTab & Esc(ToS(dd.VarName)) & vbTab & Tg(dd.CycleType)
     Err.Clear
     Exit Sub
   End If
@@ -745,6 +794,12 @@ Private Sub EventInfo(ts As Object, ByVal nm As String, ev As Object, ByVal en A
       ln = ln & vbTab & Tg(a.SourceLink.Type) & vbTab & Esc(ToS(a.SourceLink.ObjectName)) & vbTab & Esc(ToS(a.SourceLink.AutomationName))
       ln = ln & vbTab & Tg(a.DestinationLink.Type) & vbTab & Esc(ToS(a.DestinationLink.ObjectName)) & vbTab & Esc(ToS(a.DestinationLink.AutomationName))
     End If
+    If InStr(tn, ""ScriptInfo"") > 0 Then
+      On Error Resume Next
+      ln = ln & vbTab & Tg(a.Compiled) & vbTab & Esc(ToS(a.SourceCode))
+      Err.Clear
+      On Error GoTo 0
+    End If
     ts.WriteLine ln
   Next
 End Sub
@@ -785,7 +840,7 @@ Private Sub DoSnap(ts As Object, doc As Object, ops As Collection)
         ts.WriteLine ""O"" & vbTab & Esc(nm) & vbTab & ""b0""
       Else
         ln = ""O"" & vbTab & Esc(nm) & vbTab & ""b1"" & vbTab & Esc(o.Type)
-        For Each pn In Array(""Left"", ""Top"", ""Width"", ""Height"", ""Visible"", ""Transparency"", ""GraphicList"", ""PictureName"", ""Text"", ""PicReferenced"", ""UserData"")
+        For Each pn In Array(""Left"", ""Top"", ""Width"", ""Height"", ""Visible"", ""Transparency"", ""GraphicList"", ""PictureName"", ""Text"", ""PicReferenced"", ""UserData"", ""BoxType"", ""EditAtOnce"", ""FillStyle"", ""BackColor"", ""Layer"")
           rc = GetProp(o, CStr(pn), v)
           If rc = 0 Then ln = ln & vbTab & Tg(v) Else ln = ln & vbTab & ""n""
         Next

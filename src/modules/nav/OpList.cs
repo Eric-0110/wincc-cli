@@ -70,6 +70,11 @@ namespace CliAnything.WinCC.Modules.Nav
         public void Stack(string anchor, IEnumerable<string> names) { Lines.Add("stack\t" + anchor + "\t" + string.Join("\t", names)); }
         public void OnTop(string prefix) { Op("ontop", prefix); }
         public void GroupAdd(string group, string member) { Op("grpadd", group, member); }
+        /// <summary>Like GroupAdd, but a failure only becomes a note (VbaHost.Notes): the member stays outside the group.</summary>
+        public void TryGroupAdd(string group, string member) { Op("trygrpadd", group, member); }
+        /// <summary>A variable-direct dynamic on the property (on change); an existing one on the same tag stays.</summary>
+        public void VarDirect(string name, string prop, string tag) { Op("vardirect", name, prop, tag); }
+        public void ToBack(string name) { Op("toback", name); }
 
         /// <summary>Runs the ops on the open document. False: the helper is not available (nothing was done); with VbaHost.Enabled still true an op failed: see VbaHost.LastError.</summary>
         public bool Run(Application app, Document doc)

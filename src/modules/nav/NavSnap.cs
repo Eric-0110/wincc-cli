@@ -12,7 +12,7 @@ namespace CliAnything.WinCC.Modules.Nav
         public int State; public string Source = ""; public bool Compiled; public readonly List<int> Cycles = new List<int>(); public int Count; public object Else;
         public readonly List<KeyValuePair<object, object>> Rows = new List<KeyValuePair<object, object>>();   // every entry in order: the last one is the built-in "other" entry
     }
-    public sealed class ActSnap { public string TypeName = ""; public bool IsDc; public int SrcType, DstType; public string SrcObj = "", SrcAuto = "", DstObj = "", DstAuto = ""; }
+    public sealed class ActSnap { public string TypeName = "", Source = ""; public bool IsDc, IsScript, Compiled; public int SrcType, DstType; public string SrcObj = "", SrcAuto = "", DstObj = "", DstAuto = ""; }
     public sealed class EvSnap { public readonly List<ActSnap> Acts = new List<ActSnap>(); }
     /// <summary>A VBS dynamic (clock text): the script, whether it compiles and its trigger.</summary>
     public sealed class ScriptSnap { public bool Compiled; public string Prototype = "", Source = ""; public int TrigType, CycleType; }
@@ -23,13 +23,15 @@ namespace CliAnything.WinCC.Modules.Nav
         public readonly Dictionary<string, DynSnap> Dyn = new Dictionary<string, DynSnap>(StringComparer.Ordinal);
         public readonly Dictionary<string, EvSnap> Ev = new Dictionary<string, EvSnap>(StringComparer.Ordinal);
         public readonly Dictionary<string, ScriptSnap> Script = new Dictionary<string, ScriptSnap>(StringComparer.Ordinal);
+        /// <summary>Variable-direct dynamics: property -> tag and trigger cycle.</summary>
+        public readonly Dictionary<string, KeyValuePair<string, int>> Var = new Dictionary<string, KeyValuePair<string, int>>(StringComparer.Ordinal);
         public object P(string name) { object v; return Props.TryGetValue(name, out v) ? v : null; }
     }
 
     /// <summary>What the Graphics Designer holds for a picture, read in one pass inside the Designer (op=snap): the checks then run in memory.</summary>
     public sealed class Snap
     {
-        public static readonly string[] PropNames = { "Left", "Top", "Width", "Height", "Visible", "Transparency", "GraphicList", "PictureName", "Text", "PicReferenced", "UserData" };
+        public static readonly string[] PropNames = { "Left", "Top", "Width", "Height", "Visible", "Transparency", "GraphicList", "PictureName", "Text", "PicReferenced", "UserData", "BoxType", "EditAtOnce", "FillStyle", "BackColor", "Layer" };
         public int W, H, Count;
         public readonly List<string> Z = new List<string>();
         public readonly Dictionary<string, ObjSnap> Objs = new Dictionary<string, ObjSnap>(StringComparer.Ordinal);
@@ -94,6 +96,12 @@ namespace CliAnything.WinCC.Modules.Nav
                         o.Script[VbaHost.Unesc(f[2])] = new ScriptSnap { Compiled = Convert.ToBoolean(VbaHost.Untag(f[3])), Prototype = VbaHost.Unesc(f[4]), TrigType = Convert.ToInt32(VbaHost.Untag(f[5])), CycleType = Convert.ToInt32(VbaHost.Untag(f[6])), Source = VbaHost.Unesc(f[7]) };
                         break;
                     }
+                    case "W":
+                    {
+                        ObjSnap o; if (!s.Objs.TryGetValue(VbaHost.Unesc(f[1]), out o) || f.Length < 5) break;
+                        o.Var[VbaHost.Unesc(f[2])] = new KeyValuePair<string, int>(VbaHost.Unesc(f[3]), Convert.ToInt32(VbaHost.Untag(f[4])));
+                        break;
+                    }
                     case "U": s.Marked.Add(new KeyValuePair<string, bool>(VbaHost.Unesc(f[1]), Convert.ToBoolean(VbaHost.Untag(f[2])))); break;
                     case "R": { DynSnap d; if (dyns.TryGetValue(VbaHost.Unesc(f[1]) + "|" + VbaHost.Unesc(f[2]), out d)) d.Rows.Add(new KeyValuePair<object, object>(VbaHost.Untag(f[3]), VbaHost.Untag(f[4]))); break; }
                     case "E":
@@ -113,6 +121,7 @@ namespace CliAnything.WinCC.Modules.Nav
                             a.SrcType = Convert.ToInt32(VbaHost.Untag(f[5])); a.SrcObj = VbaHost.Unesc(f[6]); a.SrcAuto = VbaHost.Unesc(f[7]);
                             a.DstType = Convert.ToInt32(VbaHost.Untag(f[8])); a.DstObj = VbaHost.Unesc(f[9]); a.DstAuto = VbaHost.Unesc(f[10]);
                         }
+                        if (a.TypeName.IndexOf("ScriptInfo", StringComparison.Ordinal) >= 0 && f.Length >= 7) { a.IsScript = true; a.Compiled = Convert.ToBoolean(VbaHost.Untag(f[5])); a.Source = VbaHost.Unesc(f[6]); }
                         e.Acts.Add(a);
                         break;
                     }

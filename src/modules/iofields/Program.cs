@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
@@ -169,23 +169,39 @@ namespace CliAnything.WinCC.Modules.IoFields
                     if (!here && d.Modified) Console.WriteLine(pic + ": had unsaved edits in the Designer; they are saved too");
                     List<string> pre; using (CliAnything.WinCC.Utils.Prof.Scope("iofield: check")) pre = Pictures.Check(d, FieldsOf(pic));
                     if (pre.Count > 0) { bad.AddRange(pre); continue; }
-                    using (CliAnything.WinCC.Utils.Prof.Scope("iofield: Pictures.Apply")) foreach (string n in Pictures.Apply(d, FieldsOf(pic), cfg.InputExtraWidth)) Console.WriteLine("  note: " + n);
-                    if (cfg.InputFit == "box") using (CliAnything.WinCC.Utils.Prof.Scope("iofield: InputBox.Apply")) InputBox.Apply(d, FieldsOf(pic));
-                    if (string.Equals(pic, cfg.Framework, StringComparison.OrdinalIgnoreCase)) using (CliAnything.WinCC.Utils.Prof.Scope("iofield: Simulation.Apply")) Simulation.Apply(d, cfg.Fields);
-                    using (CliAnything.WinCC.Utils.Prof.Scope("iofield: KeepOnTop")) CliAnything.WinCC.Modules.Popups.PopupModel.KeepOnTop(d);   // popup triggers and the dim stay above new fields
+                    bool framework = string.Equals(pic, cfg.Framework, StringComparison.OrdinalIgnoreCase);
+                    var notes = new List<string>(); bool inDesigner;
+                    using (CliAnything.WinCC.Utils.Prof.Scope("iofield: apply in the Designer")) inDesigner = VbaHost.Enabled && IoOps.Apply(app, d, pic, FieldsOf(pic).ToList(), cfg, framework, notes);
+                    foreach (string n in notes) Console.WriteLine("  note: " + n);
+                    if (!inDesigner)   // no helper: the COM way, object by object
+                    {
+                        using (CliAnything.WinCC.Utils.Prof.Scope("iofield: Pictures.Apply")) foreach (string n in Pictures.Apply(d, FieldsOf(pic), cfg.InputExtraWidth)) Console.WriteLine("  note: " + n);
+                        if (cfg.InputFit == "box") using (CliAnything.WinCC.Utils.Prof.Scope("iofield: InputBox.Apply")) InputBox.Apply(d, FieldsOf(pic));
+                        if (framework) using (CliAnything.WinCC.Utils.Prof.Scope("iofield: Simulation.Apply")) Simulation.Apply(d, cfg.Fields);
+                        using (CliAnything.WinCC.Utils.Prof.Scope("iofield: KeepOnTop")) CliAnything.WinCC.Modules.Popups.PopupModel.KeepOnTop(d);   // popup triggers and the dim stay above new fields
+                    }
                     d.Selection.DeselectAll();
                     using (CliAnything.WinCC.Utils.Prof.Scope("iofield: Save")) d.Save();
                     Console.WriteLine("saved " + pic + " (" + FieldsOf(pic).Count() + " I/O fields, backup " + Path.GetFileName(backup) + ")");
-                    var mine = new List<string>();
-                    mine.AddRange(Pictures.Verify(d, FieldsOf(pic)));
-                    if (cfg.InputFit == "box") mine.AddRange(InputBox.Verify(d, FieldsOf(pic)));
-                    if (string.Equals(pic, cfg.Framework, StringComparison.OrdinalIgnoreCase)) mine.AddRange(Simulation.Verify(d));
+                    List<string> mine; using (CliAnything.WinCC.Utils.Prof.Scope("iofield: verify")) mine = VerifyPicture(app, d, pic);
                     bad.AddRange(mine);
                     Mark(pic, mine.Count == 0);
                 }
                 finally { if (here) d.Close(); }
             }
             return bad;
+        }
+
+        /// <summary>The checks of one open picture: on a snapshot read inside the Designer, else object by object through COM.</summary>
+        static List<string> VerifyPicture(Application app, Document d, string pic)
+        {
+            bool framework = string.Equals(pic, cfg.Framework, StringComparison.OrdinalIgnoreCase);
+            if (VbaHost.Enabled) { var fast = IoOps.Verify(app, d, FieldsOf(pic).ToList(), cfg, framework); if (fast != null) return fast; }
+            var mine = new List<string>();
+            mine.AddRange(Pictures.Verify(d, FieldsOf(pic)));
+            if (cfg.InputFit == "box") mine.AddRange(InputBox.Verify(d, FieldsOf(pic)));
+            if (framework) mine.AddRange(Simulation.Verify(d));
+            return mine;
         }
 
         static List<string> Verify()
@@ -204,10 +220,7 @@ namespace CliAnything.WinCC.Modules.IoFields
                 bool here; Document d = Open(app, pic, false, out here);
                 try
                 {
-                    var mine = new List<string>();
-                    mine.AddRange(Pictures.Verify(d, FieldsOf(pic)));
-                    if (cfg.InputFit == "box") mine.AddRange(InputBox.Verify(d, FieldsOf(pic)));
-                    if (string.Equals(pic, cfg.Framework, StringComparison.OrdinalIgnoreCase)) mine.AddRange(Simulation.Verify(d));
+                    var mine = VerifyPicture(app, d, pic);
                     bad.AddRange(mine);
                     Mark(pic, mine.Count == 0);
                 }

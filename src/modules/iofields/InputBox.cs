@@ -1,7 +1,9 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Runtime.InteropServices;
+using CliAnything.WinCC.Core;
+using CliAnything.WinCC.Modules.Nav;
 using GRAFEXELib;
 
 namespace CliAnything.WinCC.Modules.IoFields
@@ -19,8 +21,26 @@ namespace CliAnything.WinCC.Modules.IoFields
         static readonly string[] Sides = { "L", "R", "T", "B" };
         const int Overlap = 2;
 
-        sealed class Box { public HMIObject Rect, Unit; public int UnitLeft, L, T, W, H, Border, Radius; public int? Fill; }
-        sealed class Item { public HMIObject O; public string Type; public int L, T, W, H; }
+        sealed class Box { public Item Rect, Unit; public int UnitLeft, L, T, W, H, Border, Radius; public int? Fill; }
+        /// <summary>A visible rectangle / static text: geometry up front, the other properties from the COM object or from the one-pass dump (Row).</summary>
+        sealed class Item
+        {
+            public string Name, Type; public int L, T, W, H;
+            public HMIObject O; public Dictionary<string, object> Row;
+            public int Opt(string p, int dflt)
+            {
+                if (O != null) return InputBox.Opt(O, p, dflt);
+                object v; return Row != null && Row.TryGetValue(p, out v) && v != null ? Convert.ToInt32(v, System.Globalization.CultureInfo.InvariantCulture) : dflt;
+            }
+            public bool Flag(string p)
+            {
+                if (O != null) return InputBox.Flag(O, p);
+                object v; return Row != null && Row.TryGetValue(p, out v) && v != null && Convert.ToBoolean(v, System.Globalization.CultureInfo.InvariantCulture);
+            }
+        }
+        /// <summary>Position of the number text.</summary>
+        sealed class Geo { public int L, T, W, H; }
+        static Geo GeoOf(HMIObject t) { return new Geo { L = I(t, "Left"), T = I(t, "Top"), W = I(t, "Width"), H = I(t, "Height") }; }
         /// <summary>Field rectangle and the click strips (left, right, top, bottom: x, y, w, h) around it inside the box.</summary>
         sealed class Layout { public int Left, Top, Width, Height; public int[][] Strips; }
 
@@ -48,7 +68,7 @@ namespace CliAnything.WinCC.Modules.IoFields
             {
                 if (o.Type != "HMIRoundRectangle" && o.Type != "HMIRectangle" && o.Type != "HMIStaticText") continue;
                 if (!Visible(o)) continue;
-                list.Add(new Item { O = o, Type = o.Type, L = I(o, "Left"), T = I(o, "Top"), W = I(o, "Width"), H = I(o, "Height") });
+                list.Add(new Item { Name = Convert.ToString(o.ObjectName.value), O = o, Type = o.Type, L = I(o, "Left"), T = I(o, "Top"), W = I(o, "Width"), H = I(o, "Height") });
             }
             return list;
         }
@@ -57,22 +77,22 @@ namespace CliAnything.WinCC.Modules.IoFields
         /// Smallest visible rectangle around the number (at most 3x its height) and the static text to its right inside it.
         /// The box is often two objects with the same geometry (fill + border): fill colour, border width and corner radius come from all of them.
         /// </summary>
-        static Box Find(List<Item> items, HMIObject text)
+        static Box Find(List<Item> items, Geo text)
         {
-            int cx = I(text, "Left") + I(text, "Width") / 2, cy = I(text, "Top") + I(text, "Height") / 2, th = I(text, "Height");
+            int cx = text.L + text.W / 2, cy = text.T + text.H / 2, th = text.H;
             Item r = items.Where(x => x.Type != "HMIStaticText" && cx >= x.L && cx <= x.L + x.W && cy >= x.T && cy <= x.T + x.H && x.H <= 3 * th)
                           .OrderBy(x => x.W * x.H).FirstOrDefault();
             if (r == null) return null;
             Item u = items.Where(x => x.Type == "HMIStaticText" && x.L > cx && x.L < r.L + r.W && x.T + x.H / 2 >= r.T && x.T + x.H / 2 <= r.T + r.H)
                           .OrderBy(x => x.L).FirstOrDefault();
-            var b = new Box { Rect = r.O, Unit = u == null ? null : u.O, UnitLeft = u == null ? 0 : u.L, L = r.L, T = r.T, W = r.W, H = r.H };
+            var b = new Box { Rect = r, Unit = u, UnitLeft = u == null ? 0 : u.L, L = r.L, T = r.T, W = r.W, H = r.H };
             foreach (Item x in items.Where(x => x.Type != "HMIStaticText" && x.L == r.L && x.T == r.T && x.W == r.W && x.H == r.H))
             {
-                if (b.Fill == null && Opt(x.O, "FillStyle", 65536) == 0 && Opt(x.O, "Transparency", 0) == 0) b.Fill = Opt(x.O, "BackColor", 16777215);
-                b.Border = Math.Max(b.Border, Opt(x.O, "BorderWidth", 0));
+                if (b.Fill == null && x.Opt("FillStyle", 65536) == 0 && x.Opt("Transparency", 0) == 0) b.Fill = x.Opt("BackColor", 16777215);
+                b.Border = Math.Max(b.Border, x.Opt("BorderWidth", 0));
                 if (x.Type != "HMIRoundRectangle") continue;
                 // pixel mode: RoundCornerWidth 16 renders a ~16 px radius (measured in Runtime); relative mode: assume a pill
-                int rad = Flag(x.O, "CornerRadiusMode") ? Math.Max(Opt(x.O, "RoundCornerWidth", 0), Opt(x.O, "RoundCornerHeight", 0)) : Math.Min(r.W, r.H) / 2;
+                int rad = x.Flag("CornerRadiusMode") ? Math.Max(x.Opt("RoundCornerWidth", 0), x.Opt("RoundCornerHeight", 0)) : Math.Min(r.W, r.H) / 2;
                 b.Radius = Math.Max(b.Radius, rad);
             }
             b.Radius = Math.Min(b.Radius, Math.Min(r.W, r.H) / 2);
@@ -93,9 +113,9 @@ namespace CliAnything.WinCC.Modules.IoFields
         /// Field: left = number left (unchanged); right = 2 px before a unit inside the box, else the number's inset mirrored;
         /// top/bottom inset symmetric (vertically centred), enough to keep the corners off the rounded border; never lower than the number.
         /// </summary>
-        static Layout Fit(Box b, HMIObject text)
+        static Layout Fit(Box b, Geo text)
         {
-            int th = I(text, "Height"), left = I(text, "Left"), R = b.L + b.W, B = b.T + b.H, dxl = left - b.L;
+            int th = text.H, left = text.L, R = b.L + b.W, B = b.T + b.H, dxl = left - b.L;
             int right = b.Unit != null ? b.UnitLeft - 2 : R - Math.Max(b.Border + 1, Math.Min(dxl, b.Radius));
             int dy = Math.Max(Math.Max(1, b.Border), Math.Max(Need(b, dxl), Need(b, R - right)));
             dy = Math.Max(0, Math.Min(dy, (b.H - th) / 2));
@@ -143,22 +163,118 @@ namespace CliAnything.WinCC.Modules.IoFields
             }
         }
 
+        // ---------- the same on the one-pass dump (ops inside the Designer, no COM object per rectangle)
+
+        /// <summary>Visible rectangles and static texts of the dump; hidden = texts that this apply hides first (the dump still shows them).</summary>
+        static List<Item> LoadRows(List<Inspect.ObjRow> rows, HashSet<string> hidden)
+        {
+            var l = new List<Item>();
+            foreach (var r in rows)
+            {
+                if (r.Type != "HMIRoundRectangle" && r.Type != "HMIRectangle" && r.Type != "HMIStaticText") continue;
+                if (!r.Visible || (hidden != null && hidden.Contains(r.Name))) continue;
+                l.Add(new Item { Name = r.Name, Type = r.Type, L = r.X, T = r.Y, W = r.W, H = r.H, Row = r.Row });
+            }
+            return l;
+        }
+
+        /// <summary>The properties InputBox reads from every rectangle (ask for them in the dump).</summary>
+        public static readonly string[] RowProps = { "Layer", "FillStyle", "Transparency", "BackColor", "BorderWidth", "CornerRadiusMode", "RoundCornerWidth", "RoundCornerHeight" };
+
+        static void HitOps(OpList ops, HashSet<string> exists, string name, int[] s, int layer, string field)
+        {
+            if (exists.Contains(name)) ops.Delete(name);
+            if (!Used(s)) return;
+            ops.Add("HMIRectangle", name, s[0], s[1], s[2], s[3]);
+            ops.TrySet(name, "Layer", layer);
+            ops.TrySet(name, "BorderWidth", 0);
+            ops.TrySet(name, "BackColor", 16777215);
+            ops.TrySet(name, "GlobalColorScheme", false);
+            ops.TrySet(name, "GlobalShadow", false);
+            ops.Set(name, "Transparency", 100);
+            ops.Vbs(name, "OnClick", Marker + field + "\r\nScreenItems(\"" + field + "\").Activate\r\n");
+        }
+
+        /// <summary>Apply as ops: rows = the picture before any change, hidden = the field texts Pictures.Apply hides, exists = object names of the picture.</summary>
+        public static void ApplyOps(OpList ops, List<Inspect.ObjRow> rows, HashSet<string> hidden, HashSet<string> exists, IEnumerable<FieldSpec> fields)
+        {
+            List<Item> items = LoadRows(rows, hidden);
+            var byName = new Dictionary<string, Inspect.ObjRow>(StringComparer.Ordinal);
+            foreach (var r in rows) if (!byName.ContainsKey(r.Name)) byName[r.Name] = r;
+            foreach (var f in fields.Where(x => x.Input))
+            {
+                Inspect.ObjRow t = byName[f.Text];
+                var tg = new Geo { L = t.X, T = t.Y, W = t.W, H = t.H };
+                Box b = Find(items, tg);
+                if (b == null) { Console.WriteLine("  note: no input box around " + f.Text + ", field size unchanged"); continue; }
+                Layout g = Fit(b, tg);
+                string io = f.FieldName;
+                ops.Set(io, "Left", g.Left); ops.Set(io, "Top", g.Top); ops.Set(io, "Width", g.Width); ops.Set(io, "Height", g.Height);
+                ops.Set(io, "AlignmentTop", 1);
+                ops.Set(io, "EditAtOnce", true);
+                if (b.Fill != null) { ops.Set(io, "BackColor", b.Fill.Value); ops.Set(io, "FillStyle", 0); }
+                else Console.WriteLine("  note: box around " + f.Text + " has no solid fill: " + f.FieldName + " stays transparent (only its digits take clicks)");
+                int layer = Math.Max(b.Rect.Opt("Layer", 0), b.Unit != null ? b.Unit.Opt("Layer", 0) : 0);
+                for (int i = 0; i < Sides.Length; i++) HitOps(ops, exists, f.FieldName + "_Hit" + Sides[i], g.Strips[i], layer, f.FieldName);
+            }
+        }
+
+        /// <summary>The same checks as Verify, on the dump (rows after the apply) and a snapshot (the I/O fields and strips).</summary>
+        public static List<string> VerifyRows(string docName, List<Inspect.ObjRow> rows, Snap s, IEnumerable<FieldSpec> fields)
+        {
+            var bad = new List<string>();
+            List<Item> items = LoadRows(rows, null);
+            var byName = new Dictionary<string, Inspect.ObjRow>(StringComparer.Ordinal);
+            foreach (var r in rows) if (!byName.ContainsKey(r.Name)) byName[r.Name] = r;
+            Func<object, int> N = v => Convert.ToInt32(v, System.Globalization.CultureInfo.InvariantCulture);
+            foreach (var f in fields.Where(x => x.Input))
+            {
+                ObjSnap io; Inspect.ObjRow text;
+                if (!s.Objs.TryGetValue(f.FieldName, out io) || !io.Found || !byName.TryGetValue(f.Text, out text)) continue;   // reported by the I/O field checks
+                var tg = new Geo { L = text.X, T = text.Y, W = text.W, H = text.H };
+                Box b = Find(items, tg);
+                if (b == null) continue;
+                Layout g = Fit(b, tg);
+                int l = N(io.P("Left")), t = N(io.P("Top")), w = N(io.P("Width")), h = N(io.P("Height"));
+                if (l != g.Left || t != g.Top || w != g.Width || h != g.Height)
+                    bad.Add(docName + ": " + f.FieldName + " does not fill its box (" + l + "," + t + " " + w + "x" + h + ", expected " + g.Left + "," + g.Top + " " + g.Width + "x" + g.Height + ")");
+                if (!(io.P("EditAtOnce") is bool && (bool)io.P("EditAtOnce"))) bad.Add(docName + ": " + f.FieldName + " EditAtOnce off");
+                if (b.Fill != null && (N(io.P("FillStyle")) != 0 || N(io.P("BackColor")) != b.Fill.Value))
+                    bad.Add(docName + ": " + f.FieldName + " not filled solid in the box colour " + b.Fill.Value + " (FillStyle " + N(io.P("FillStyle")) + ", BackColor " + N(io.P("BackColor")) + ")");
+                for (int i = 0; i < Sides.Length; i++)
+                {
+                    string hn = f.FieldName + "_Hit" + Sides[i];
+                    ObjSnap o; bool found = s.Objs.TryGetValue(hn, out o) && o.Found;
+                    if (!Used(g.Strips[i])) { if (found) bad.Add(docName + ": " + hn + " left over"); continue; }
+                    if (!found) { bad.Add(docName + ": " + hn + " missing"); continue; }
+                    int[] st = g.Strips[i];
+                    if (N(o.P("Left")) != st[0] || N(o.P("Top")) != st[1] || N(o.P("Width")) != st[2] || N(o.P("Height")) != st[3]) bad.Add(docName + ": " + hn + " not at " + string.Join(",", st));
+                    bool ok = false; EvSnap e;
+                    if (o.Ev.TryGetValue("OnClick", out e))
+                        foreach (var a in e.Acts) if (a.IsScript && a.Compiled && (a.Source ?? "").Contains(Marker + f.FieldName + "\r")) ok = true;
+                    if (!ok) bad.Add(docName + ": click on " + hn + " does not activate " + f.FieldName);
+                }
+            }
+            return bad;
+        }
+
         public static void Apply(Document d, IEnumerable<FieldSpec> fields)
         {
             List<Item> items = Load(d);
             foreach (var f in fields.Where(x => x.Input))
             {
                 HMIObject io = Pictures.Find(d, f.FieldName), text = Pictures.Find(d, f.Text);
-                Box b = Find(items, text);
+                Geo tg = GeoOf(text);
+                Box b = Find(items, tg);
                 if (b == null) { Console.WriteLine("  note: no input box around " + f.Text + ", field size unchanged"); continue; }
-                Layout g = Fit(b, text);
+                Layout g = Fit(b, tg);
                 Pictures.Set(io, "Left", g.Left); Pictures.Set(io, "Top", g.Top);
                 Pictures.Set(io, "Width", g.Width); Pictures.Set(io, "Height", g.Height);
                 Pictures.Set(io, "AlignmentTop", 1);
                 Pictures.Set(io, "EditAtOnce", true);
                 if (b.Fill != null) { Pictures.Set(io, "BackColor", b.Fill.Value); Pictures.Set(io, "FillStyle", 0); }
                 else Console.WriteLine("  note: box around " + f.Text + " has no solid fill: " + f.FieldName + " stays transparent (only its digits take clicks)");
-                int layer = Math.Max(I(b.Rect, "Layer"), b.Unit != null ? I(b.Unit, "Layer") : 0);
+                int layer = Math.Max(b.Rect.Opt("Layer", 0), b.Unit != null ? b.Unit.Opt("Layer", 0) : 0);
                 for (int i = 0; i < Sides.Length; i++) Hit(d, f.FieldName + "_Hit" + Sides[i], g.Strips[i], layer, f.FieldName);
             }
         }
@@ -172,9 +288,10 @@ namespace CliAnything.WinCC.Modules.IoFields
             {
                 HMIObject io = Pictures.Find(d, f.FieldName), text = Pictures.Find(d, f.Text);
                 if (io == null || text == null) continue;   // reported by Pictures.Verify
-                Box b = Find(items, text);
+                Geo tg = GeoOf(text);
+                Box b = Find(items, tg);
                 if (b == null) continue;
-                Layout g = Fit(b, text);
+                Layout g = Fit(b, tg);
                 int l = I(io, "Left"), t = I(io, "Top"), w = I(io, "Width"), h = I(io, "Height");
                 if (l != g.Left || t != g.Top || w != g.Width || h != g.Height)
                     bad.Add(d.Name + ": " + f.FieldName + " does not fill its box (" + l + "," + t + " " + w + "x" + h + ", expected " + g.Left + "," + g.Top + " " + g.Width + "x" + g.Height + ")");

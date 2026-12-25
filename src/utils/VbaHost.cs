@@ -49,17 +49,28 @@ namespace CliAnything.WinCC.Utils
                 .Replace("<<C_DYN_VBS>>", N(HMIDynamicCreationType.hmiDynamicCreationTypeVBScript))
                 .Replace("<<C_TRIG_STD>>", N(HMITriggerType.hmiTriggerTypeStandardCycle))
                 .Replace("<<C_STATE_DIALOG>>", N(HMIDynamicStateType.hmiDynamicStateTypeDynamicDialog))
-            .Replace("<<C_STATE_SCRIPT>>", N(HMIDynamicStateType.hmiDynamicStateTypeScript));
+            .Replace("<<C_STATE_SCRIPT>>", N(HMIDynamicStateType.hmiDynamicStateTypeScript))
+            .Replace("<<C_STATE_VARDIRECT>>", N(HMIDynamicStateType.hmiDynamicStateTypeVariableDirect))
+            .Replace("<<C_DYN_VARDIRECT>>", N(HMIDynamicCreationType.hmiDynamicCreationTypeVariableDirect));
         }
 
         /// <summary>Runs op lines (add / set / dialog / connect ...) on an open document inside the Designer. True = all done; false = see LastError (when Enabled is still true the helper works and an op failed).</summary>
+        /// <summary>What the last Apply reported on the side (an op that is allowed to fail, e.g. adding a member to a group).</summary>
+        public static readonly List<string> Notes = new List<string>();
+
         public static bool Apply(Application app, string docName, List<string> ops)
         {
+            Notes.Clear();
             var req = new List<string> { "op=apply", "doc=" + docName };
             req.AddRange(ops.Select(o => "@" + o));
             var lines = Run(app, req.ToArray());
-            if (lines != null && Prof.On)
-                foreach (string ln in lines) { string[] f = ln.Split('\t'); if (f[0] == "T" && f.Length >= 4) Console.Error.WriteLine("    op " + f[1].PadRight(10) + f[2].PadLeft(6) + " x " + f[3].PadLeft(7) + " ms"); }
+            if (lines != null)
+                foreach (string ln in lines)
+                {
+                    string[] f = ln.Split('\t');
+                    if (f[0] == "N" && f.Length >= 2) Notes.Add(Unesc(f[1]));
+                    else if (Prof.On && f[0] == "T" && f.Length >= 4) Console.Error.WriteLine("    op " + f[1].PadRight(10) + f[2].PadLeft(6) + " x " + f[3].PadLeft(7) + " ms");
+                }
             return lines != null;
         }
 

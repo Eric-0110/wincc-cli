@@ -78,7 +78,7 @@ namespace CliAnything.WinCC.Modules.Buttons
                         docs.Add(new KeyValuePair<Document, bool>(doc, here));
                         if (mode == "apply" && doc.Modified) { Console.WriteLine("ERROR " + pic + " has unsaved changes in the Graphics Designer; save or close it first"); return 1; }
                         var bld = new ButtonBuilder(c, new Designer(app, doc), workDir, pic);
-                        bld.Resolve();
+                        using (CliAnything.WinCC.Utils.Prof.Scope("button: Resolve (read design objects, build the model)")) bld.Resolve();
                         foreach (string e in bld.Errors) Console.WriteLine("ERROR " + pic + ": " + e);
                         bs.Add(bld);
                     }
@@ -145,13 +145,14 @@ namespace CliAnything.WinCC.Modules.Buttons
                         var bld = bs[k]; Document doc = docs[k].Key;
                         st.Forget("ok:" + pics[k]); st.Forget("model:" + pics[k]);
                         var sw = System.Diagnostics.Stopwatch.StartNew();
-                        Console.WriteLine("removed " + bld.RemoveGenerated() + " object(s) of an earlier run from " + pics[k]);
+                        int removedN; using (CliAnything.WinCC.Utils.Prof.Scope("button: RemoveGenerated")) removedN = bld.RemoveGenerated();
+                        Console.WriteLine("removed " + removedN + " object(s) of an earlier run from " + pics[k]);
                         int copies = 0;
                         try
                         {
-                            bld.Write();
+                            using (CliAnything.WinCC.Utils.Prof.Scope("button: Write (all)")) bld.Write();
                             doc.Selection.DeselectAll();
-                            doc.Save();
+                            using (CliAnything.WinCC.Utils.Prof.Scope("button: Save")) doc.Save();
                         }
                         catch (Exception)
                         {
@@ -234,7 +235,7 @@ namespace CliAnything.WinCC.Modules.Buttons
             foreach (var b in bs)
             {
                 var d = new Dictionary<string, object>();
-                var mine = b.Verify(d);
+                List<string> mine; using (CliAnything.WinCC.Utils.Prof.Scope("button: Verify (all)")) mine = b.Verify(d);
                 bad.AddRange(mine.Select(x => b.PictureName + ": " + x));
                 if (mine.Count == 0 && b.Errors.Count == 0)
                 {

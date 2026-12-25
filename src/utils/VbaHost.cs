@@ -43,6 +43,9 @@ namespace CliAnything.WinCC.Utils
                 .Replace("<<C_DYN_DIALOG>>", N(HMIDynamicCreationType.hmiDynamicCreationTypeDynamicDialog))
                 .Replace("<<C_RES_ANALOG>>", N(HMIResultType.hmiResultTypeAnalog))
                 .Replace("<<C_CYC_ONCHANGE>>", N(HMIVariableCycleType.hmiVariableCycleTypeOnChange))
+                .Replace("<<C_ACT_VBS>>", N(HMIActionCreationType.hmiActionCreationTypeVBScript))
+                .Replace("<<C_DYN_VBS>>", N(HMIDynamicCreationType.hmiDynamicCreationTypeVBScript))
+                .Replace("<<C_TRIG_STD>>", N(HMITriggerType.hmiTriggerTypeStandardCycle))
                 .Replace("<<C_STATE_DIALOG>>", N(HMIDynamicStateType.hmiDynamicStateTypeDynamicDialog));
         }
 

@@ -163,18 +163,18 @@ namespace CliAnything.WinCC.Modules.IoFields
             {
                 string backup = Path.Combine(backupDir, Path.GetFileNameWithoutExtension(pic) + "_" + DateTime.Now.ToString("yyyyMMdd_HHmmss") + ".Pdl");
                 File.Copy(Path.Combine(cfg.GracsDir, pic), backup, false);
-                bool here; Document d = Open(app, pic, true, out here);
+                bool here; Document d; using (CliAnything.WinCC.Utils.Prof.Scope("iofield: open picture")) d = Open(app, pic, true, out here);
                 try
                 {
                     if (!here && d.Modified) Console.WriteLine(pic + ": had unsaved edits in the Designer; they are saved too");
-                    List<string> pre = Pictures.Check(d, FieldsOf(pic));
+                    List<string> pre; using (CliAnything.WinCC.Utils.Prof.Scope("iofield: check")) pre = Pictures.Check(d, FieldsOf(pic));
                     if (pre.Count > 0) { bad.AddRange(pre); continue; }
-                    foreach (string n in Pictures.Apply(d, FieldsOf(pic), cfg.InputExtraWidth)) Console.WriteLine("  note: " + n);
-                    if (cfg.InputFit == "box") InputBox.Apply(d, FieldsOf(pic));
-                    if (string.Equals(pic, cfg.Framework, StringComparison.OrdinalIgnoreCase)) Simulation.Apply(d, cfg.Fields);
-                    CliAnything.WinCC.Modules.Popups.PopupModel.KeepOnTop(d);   // popup triggers and the dim stay above new fields
+                    using (CliAnything.WinCC.Utils.Prof.Scope("iofield: Pictures.Apply")) foreach (string n in Pictures.Apply(d, FieldsOf(pic), cfg.InputExtraWidth)) Console.WriteLine("  note: " + n);
+                    if (cfg.InputFit == "box") using (CliAnything.WinCC.Utils.Prof.Scope("iofield: InputBox.Apply")) InputBox.Apply(d, FieldsOf(pic));
+                    if (string.Equals(pic, cfg.Framework, StringComparison.OrdinalIgnoreCase)) using (CliAnything.WinCC.Utils.Prof.Scope("iofield: Simulation.Apply")) Simulation.Apply(d, cfg.Fields);
+                    using (CliAnything.WinCC.Utils.Prof.Scope("iofield: KeepOnTop")) CliAnything.WinCC.Modules.Popups.PopupModel.KeepOnTop(d);   // popup triggers and the dim stay above new fields
                     d.Selection.DeselectAll();
-                    d.Save();
+                    using (CliAnything.WinCC.Utils.Prof.Scope("iofield: Save")) d.Save();
                     Console.WriteLine("saved " + pic + " (" + FieldsOf(pic).Count() + " I/O fields, backup " + Path.GetFileName(backup) + ")");
                     var mine = new List<string>();
                     mine.AddRange(Pictures.Verify(d, FieldsOf(pic)));

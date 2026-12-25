@@ -373,8 +373,139 @@ Private Sub DoDialog(doc As Object, f() As String)
   If Not dd.Compiled Then Err.Raise 5, , f(1) & ""."" & f(2) & "": the dynamic dialog does not compile""
 End Sub
 
+Private Sub CopyLang(src As Object, dst As Object)
+  Dim ls As Object, ld As Object, t As Object, u As Object
+  On Error Resume Next
+  Set ls = Nothing
+  Set ld = Nothing
+  Set ls = src.LDTexts
+  Set ld = dst.LDTexts
+  If Err.Number <> 0 Then
+    Err.Clear
+    Exit Sub
+  End If
+  On Error GoTo 0
+  If ls Is Nothing Or ld Is Nothing Then Exit Sub
+  For Each t In ls
+    Set u = Nothing
+    On Error Resume Next
+    Set u = ld.ItemByLCID(t.LanguageID)
+    If Err.Number <> 0 Then
+      Err.Clear
+      Set u = Nothing
+    End If
+    On Error GoTo 0
+    If Not u Is Nothing Then
+      u.DisplayName = t.DisplayName
+    Else
+      ld.Add t.LanguageID, t.DisplayName
+    End If
+  Next
+End Sub
+
+Private Sub SetLang(o As Object, ByVal txt As String)
+  Dim texts As Object, t As Object, ids() As Long, vals() As String, n As Long, i As Long
+  On Error Resume Next
+  Set texts = Nothing
+  Set texts = o.LDTexts
+  If Err.Number <> 0 Then
+    Err.Clear
+    Exit Sub
+  End If
+  On Error GoTo 0
+  If texts Is Nothing Then Exit Sub
+  n = 0
+  For Each t In texts
+    n = n + 1
+    ReDim Preserve ids(1 To n)
+    ReDim Preserve vals(1 To n)
+    ids(n) = t.LanguageID
+    vals(n) = ToS(t.DisplayName)
+  Next
+  For i = 1 To n
+    If vals(i) <> txt Then texts.ItemByLCID(ids(i)).DisplayName = txt
+  Next
+End Sub
+
+Private Sub AddVbs(o As Object, ByVal en As String, ByVal body As String)
+  Dim ev As Object, sc As Object
+  Set ev = FindEvent(o, en)
+  Set sc = ev.Actions.AddAction(<<C_ACT_VBS>>)
+  sc.SourceCode = body
+  If Not sc.Compiled Then Err.Raise 5, , en & "" VBS does not compile""
+End Sub
+
+Private Sub AddCyclic(o As Object, ByVal pn As String, ByVal body As String, ByVal cycle As Long)
+  Dim p As Object, sc As Object, proto As String, i As Long, fn As String
+  Set p = PropOf(o, pn)
+  Set sc = p.CreateDynamic(<<C_DYN_VBS>>, """")
+  proto = ToS(sc.Prototype)
+  i = InStr(1, proto, ""Function "", vbTextCompare)
+  If i = 0 Then Err.Raise 5, , ""unexpected dynamic prototype: "" & proto
+  fn = Trim$(Split(Mid$(proto, i + 9), ""("")(0))
+  sc.SourceCode = Replace(body, ""$RESULT"", fn)
+  sc.Trigger.Type = <<C_TRIG_STD>>
+  sc.Trigger.CycleType = cycle
+  If Not sc.Compiled Then Err.Raise 5, , pn & "" dynamic does not compile""
+End Sub
+
+Private Function IndexOfName(doc As Object, ByVal nm As String) As Long
+  Dim o As Object, i As Long
+  i = 0
+  For Each o In doc.HMIObjects
+    If ToS(o.ObjectName.value) = nm Then
+      IndexOfName = i
+      Exit Function
+    End If
+    i = i + 1
+  Next
+  IndexOfName = -1
+End Function
+
+Private Sub ActivateView(doc As Object)
+  Dim v As Object
+  For Each v In doc.Views
+    v.Activate
+    Exit For
+  Next
+End Sub
+
+Private Sub DoStack(doc As Object, f() As String)
+  Dim below As Long, k As Long, o As Object, s As Long
+  ActivateView doc
+  below = IndexOfName(doc, f(1)) + 1
+  For k = UBound(f) To 2 Step -1
+    Set o = doc.HMIObjects.Item(f(k))
+    doc.Selection.DeselectAll
+    o.Selected = True
+    doc.Selection.SendToBack
+    If IndexOfName(doc, f(k)) <> 0 Then Err.Raise 5, , ""draw order of "" & f(k) & "" did not change""
+    For s = 1 To below
+      doc.Selection.ForwardOneLevel
+    Next
+  Next
+  doc.Selection.DeselectAll
+End Sub
+
+Private Sub DoOnTop(doc As Object, ByVal prefix As String)
+  Dim names As Collection, o As Object, n As String, i As Long
+  Set names = New Collection
+  For Each o In doc.HMIObjects
+    n = ToS(o.ObjectName.value)
+    If Left$(n, Len(prefix)) = prefix Then names.Add n
+  Next
+  If names.Count = 0 Then Exit Sub
+  ActivateView doc
+  For i = 1 To names.Count
+    doc.Selection.DeselectAll
+    Set o = doc.HMIObjects.Item(names(i))
+    o.Selected = True
+    doc.Selection.BringToFront
+  Next
+  doc.Selection.DeselectAll
+End Sub
 Private Function ExecOp(doc As Object, f() As String) As String
-  Dim o As Object
+  Dim o As Object, o2 As Object, pn As Variant, v As Variant, rc As Long
   On Error GoTo Fail
   Select Case f(0)
     Case ""docprop""
@@ -416,6 +547,35 @@ Private Function ExecOp(doc As Object, f() As String) As String
       RemoveDyn PropOf(o, f(2))
     Case ""deselect""
       doc.Selection.DeselectAll
+    Case ""copyprops""
+      Set o = doc.HMIObjects.Item(f(1))
+      Set o2 = doc.HMIObjects.Item(f(2))
+      For Each pn In Split(f(3), "","")
+        rc = GetProp(o, CStr(pn), v)
+        If rc = 0 Then
+          On Error Resume Next
+          SetP o2, CStr(pn), v
+          Err.Clear
+          On Error GoTo Fail
+        End If
+      Next
+    Case ""copylang""
+      CopyLang doc.HMIObjects.Item(f(1)), doc.HMIObjects.Item(f(2))
+    Case ""setlang""
+      SetLang doc.HMIObjects.Item(f(1)), Unesc(f(2))
+    Case ""vbs""
+      Set o = doc.HMIObjects.Item(f(1))
+      AddVbs o, f(2), Unesc(f(3))
+    Case ""cyclic""
+      Set o = doc.HMIObjects.Item(f(1))
+      AddCyclic o, f(2), Unesc(f(4)), CLng(Untg(f(3)))
+    Case ""stack""
+      DoStack doc, f
+    Case ""ontop""
+      DoOnTop doc, f(1)
+    Case ""grpadd""
+      Set o = doc.HMIObjects.Item(f(1))
+      o.GroupedHMIObjects.Add f(2)
     Case Else
       Err.Raise 5, , ""unknown op "" & f(0)
   End Select
@@ -427,6 +587,7 @@ End Function
 
 Private Sub DoApply(ts As Object, doc As Object, ops As Collection)
   Dim i As Long, f() As String, m As String, nm As String
+  ActivateView doc
   For i = 1 To ops.Count
     f = Split(ops(i), vbTab)
     m = ExecOp(doc, f)

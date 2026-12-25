@@ -6,6 +6,7 @@ using System.IO;
 using System.Linq;
 using System.Reflection;
 using System.Runtime.InteropServices;
+using CliAnything.WinCC.Core;
 using CliAnything.WinCC.Modules.Nav;
 using CliAnything.WinCC.Utils;
 using GRAFEXELib;
@@ -37,7 +38,7 @@ namespace CliAnything.WinCC.Modules.Buttons
     }
 
     /// <summary>Binds the config to the picture (design objects under each button), writes and verifies the generated objects.</summary>
-    public sealed class ButtonBuilder
+    public sealed partial class ButtonBuilder
     {
         public const string Prefix = "Tb_";
         static readonly string[] TextProps = { "Text", "FontName", "FontSize", "FontBold", "FontItalic", "FontUnderline", "AlignmentLeft", "AlignmentTop" };
@@ -83,6 +84,14 @@ namespace CliAnything.WinCC.Modules.Buttons
                 }
             }
             var list = new List<Item>();
+            var fast = Inspect.FastRows(d.Doc);
+            if (fast != null)
+                foreach (var r in fast)
+                {
+                    if (r.Type == "HMIGroup" || r.Name.StartsWith(Prefix, StringComparison.Ordinal) || r.Name.StartsWith(Popups.PopupModel.Prefix, StringComparison.Ordinal)) continue;
+                    list.Add(new Item { Name = r.Name, Type = r.Type, X = r.X, Y = r.Y, W = r.W, H = r.H, Visible = r.Visible, D = d });
+                }
+            else
             foreach (HMIObject o in d.Doc.HMIObjects)
             {
                 string name = Convert.ToString(o.ObjectName.value);
@@ -440,6 +449,16 @@ namespace CliAnything.WinCC.Modules.Buttons
 
         public int RemoveGenerated()
         {
+            var fastRows = Inspect.FastRows(d.Doc);
+            if (fastRows != null)
+            {
+                var del = fastRows.Where(r => r.Name.StartsWith(Prefix, StringComparison.Ordinal) || r.Name == c.ClockName).Select(r => r.Name).ToList();
+                if (del.Count == 0) return 0;
+                var rm = new OpList();
+                foreach (string n in del) rm.Delete(n);
+                if (!rm.Run(d.App, d.Doc)) throw new InvalidOperationException("removing the objects of an earlier run: " + VbaHost.LastError);
+                return del.Count;
+            }
             var names = new List<string>();
             foreach (HMIObject o in d.Doc.HMIObjects) { string n = Convert.ToString(o.ObjectName.value); if (n.StartsWith(Prefix, StringComparison.Ordinal) || n == c.ClockName) names.Add(n); }
             return names.Count(n => d.Delete(n));
@@ -447,6 +466,8 @@ namespace CliAnything.WinCC.Modules.Buttons
 
         List<string> Order()
         {
+            var rows = Inspect.FastRows(d.Doc);
+            if (rows != null) return rows.Select(r => r.Name).ToList();
             var z = new List<string>();
             foreach (HMIObject o in d.Doc.HMIObjects) z.Add(Convert.ToString(o.ObjectName.value));
             return z;
@@ -473,6 +494,7 @@ namespace CliAnything.WinCC.Modules.Buttons
 
         public void Write()
         {
+            if (VbaHost.Enabled && WriteInDesigner()) return;   // false: the helper is not available, the COM way below
             var model = new List<Gen>();
             foreach (var x in Gens)
             {
@@ -480,13 +502,14 @@ namespace CliAnything.WinCC.Modules.Buttons
                 try
                 {
                     StepLog.Write("create " + x.Name + " (" + x.Kind + ")");
-                    HMIObject o = Create(x);
-                    foreach (var kv in x.Dyns) { step = "dynamic dialog " + kv.Key + " on " + kv.Value.Tag; StepLog.Write("  " + step); Kit.Dialog(o, kv.Key, kv.Value.Tag, kv.Value.Table); }
+                    HMIObject o; using (Prof.Scope("button write: Create " + x.Kind)) o = Create(x);
+                    using (Prof.Scope("button write: dynamic dialogs")) foreach (var kv in x.Dyns) { step = "dynamic dialog " + kv.Key + " on " + kv.Value.Tag; StepLog.Write("  " + step); Kit.Dialog(o, kv.Key, kv.Value.Tag, kv.Value.Table); }
                     if (x.Kind == "hit" || x.Links.Count > 0)
                     {
                         step = "clear click events";
+                        using (Prof.Scope("button write: direct connections")) {
                         foreach (string ev in Kit.ClickEvents) Kit.Clear(Kit.Event(o, ev));
-                        foreach (var l in x.Links) { step = "direct connection " + l; Kit.Connect(Kit.Event(o, l.Event), l, l.Tag); }
+                        foreach (var l in x.Links) { step = "direct connection " + l; Kit.Connect(Kit.Event(o, l.Event), l, l.Tag); } }
                     }
                 }
                 catch (Exception ex)
@@ -496,14 +519,14 @@ namespace CliAnything.WinCC.Modules.Buttons
                 }
                 if (x.Model) model.Add(x);
             }
-            try { Stack(model); }
+            try { using (Prof.Scope("button write: Stack (draw order)")) Stack(model); }
             catch (Exception ex)
             {
                 while (ex.InnerException != null) ex = ex.InnerException;
                 throw new InvalidOperationException("drawing order above " + c.StackAbove + ": " + ex.GetType().Name + ": " + ex.Message);
             }
-            HideDesign();
-            int pop = Popups.PopupModel.KeepOnTop(d.Doc);   // popup triggers and the dim stay above the new objects
+            using (Prof.Scope("button write: HideDesign")) HideDesign();
+            int pop; using (Prof.Scope("button write: KeepOnTop")) pop = Popups.PopupModel.KeepOnTop(d.Doc);   // popup triggers and the dim stay above the new objects
             if (pop > 0) Console.WriteLine("  kept " + pop + " popup object(s) on top");
         }
 

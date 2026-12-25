@@ -1,6 +1,7 @@
 ﻿using System;
 using System.Collections;
 using System.Collections.Generic;
+using System.Globalization;
 using System.Linq;
 using System.Reflection;
 using System.Runtime.InteropServices;
@@ -100,6 +101,29 @@ namespace CliAnything.WinCC.Core
                 if (limit > 0 && list.Count >= limit) break;
             }
             return list;
+        }
+
+        /// <summary>One object of a picture as the in-Designer dump reads it (name, type, geometry, visibility, text, group, requested properties).</summary>
+        public sealed class ObjRow
+        {
+            public string Name, Type, Text, Group; public int X, Y, W, H; public bool Visible; public Dictionary<string, object> Row;
+            public object P(string key) { object v; return Row.TryGetValue(key, out v) ? v : null; }
+            public string S(string key) { return Convert.ToString(P(key)) ?? ""; }
+        }
+
+        /// <summary>Every object in one pass inside the Designer, in picture order, with the extra properties asked for; null when the helper is not available (the caller reads through COM).</summary>
+        public static List<ObjRow> FastRows(Document d, params string[] props)
+        {
+            var recs = FastRecs(d, props ?? new string[0], false);
+            if (recs == null) return null;
+            var l = new List<ObjRow>(recs.Count);
+            foreach (var r in recs)
+            {
+                Func<string, int> I = k => Convert.ToInt32(r.Row[k] ?? 0, CultureInfo.InvariantCulture);
+                l.Add(new ObjRow { Name = r.Name, Type = r.Type, Text = r.Text, Group = r.Row.ContainsKey("group") ? Convert.ToString(r.Row["group"]) : null,
+                    X = I("left"), Y = I("top"), W = I("width"), H = I("height"), Visible = Convert.ToBoolean(r.Row["visible"] ?? false), Row = r.Row });
+            }
+            return l;
         }
 
         /// <summary>Object names of the document that match (regex on the name, optional type), in picture order; null when the helper is not available.</summary>

@@ -1,4 +1,4 @@
-﻿---
+---
 name: >-
   cli-anything-wincc
 description: >-
@@ -35,7 +35,7 @@ User manual (Chinese): `docs\使用手册.md`; generated command reference: `doc
 10. `nav apply` / `nav verify` also use the helper (about 1.5x / 2x); `runtime restart --settle 0` skips the 5 s wait. Reading a picture is fast (0.5 - 1 s): `picture objects|texts` and the match step of `picture set-props` run a VBA macro inside the Graphics Designer
    (helper picture in `%LOCALAPPDATA%\cli-anything-wincc\vba`, made on first use). If a `note: the in-Designer VBA helper is not used` line appears the command
    already took the slow COM path with the same result; `project vba-check` shows why. `WINCC_CLI_NO_VBA=1` switches it off, `WINCC_CLI_PROFILE=1` prints
-   where the time went. Writes still go through COM (slow part: dynamic dialogs): change as little as possible, use the incremental apply.
+   where the time went. `button`, `iofield`, `popup`, `text` and `nav` writes and verifies also run inside the Designer (one macro per picture, same result as the COM path, which is the automatic fallback). The floor is the Designer's own ~48 ms per change of a dynamic dialog, so a picture with many dialogs is still tens of seconds: change as little as possible, use the incremental apply (unchanged pictures are skipped in 0.3 s). `WINCC_CLI_VERIFY_DEEP=1` makes a verify read every dialog's compile state and trigger.
 9. Speed (read AGENTS.md first): `button|popup|nav|iofield` apply/verify skip pictures whose generated model, module source and PDL file are
    unchanged since their last good run (0.3 s when nothing changed; `--full` = everything). `button apply|verify|plan <picture.Pdl>` and
    `iofield pictures <picture.Pdl>` work on one picture. Runtime checks through interfaces only: `runtime probe --tags A=1 --read item.Prop,tag:T

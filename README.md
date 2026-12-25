@@ -11,7 +11,7 @@
   <img alt="WinCC" src="https://img.shields.io/badge/WinCC-V8.1%20tested-00A3A3?style=flat-square&logo=siemens&logoColor=white">
   <img alt="Windows" src="https://img.shields.io/badge/Windows-10%20%7C%2011-0078D4?style=flat-square&logo=windows&logoColor=white">
   <img alt=".NET Framework" src="https://img.shields.io/badge/.NET%20Framework-4.x-512BD4?style=flat-square&logo=dotnet&logoColor=white">
-  <img alt="version" src="https://img.shields.io/badge/version-1.5.0-0B1E2E?style=flat-square">
+  <img alt="version" src="https://img.shields.io/badge/version-1.6.0-0B1E2E?style=flat-square">
   <img alt="commands" src="https://img.shields.io/badge/commands-111-00C2B8?style=flat-square">
   <img alt="AI agents" src="https://img.shields.io/badge/AI%20agents-ready-8A63D2?style=flat-square">
   <img alt="license" src="https://img.shields.io/badge/license-MIT-2EA043?style=flat-square">
@@ -606,10 +606,16 @@ cli-anything-wincc [--json] [--dry-run] [--project <工程目录|.mcp>] <组> <�
 | 读画面里的文字（`picture texts`） | 9 s | **0.9 s** |
 | 按名字找对象再改属性（`picture set-props`，6.6 MB 画面） | 5.6 s | **1.5 s** |
 | 校验 9 张框架画面（`nav verify --full`） | 41 s | **20 s** |
-| 重新生成 9 张框架画面并校验（`nav apply --full`） | 112 s | **74 s** |
+| 重新生成 9 张框架画面 + 起始画面 + 跳转区并校验（`nav apply --full`） | 88 s | **41 s** |
+| 重新生成一张 746 个对象、168 个动态对话框的画面（`button apply --full`） | 289 s | **54 s** |
+| 校验同一张画面（`button verify`） | 49 s | **3.6 s** |
+| 生成 30 个输入框的 I/O 域，输入框铺满底框（`iofield pictures`） | 50 s | **2.0 s** |
+| 校验这 30 个 I/O 域（`iofield verify`） | 20 s | **2.9 s** |
+| 生成并校验 10 张画面的弹窗（`popup apply`） | 53 s | **19.5 s** |
+| 30 个文字转繁体（`text apply`） | 8 s | **1.0 s** |
 
 <sub>真实工程实测数据，新旧两条路径的输出逐项比对过，完全一致。读取快，是因为改在图形编辑器内部用 VBA 一次读完（以前每个对象、每个属性都是一次跨进程 COM 调用，约 0.3 – 3 ms）；
-VBA 用不了或出错时自动退回原来的路径。写入的主要开销是图形编辑器自己的处理（动态对话框创建约 55 ms，每行约 49 ms，在编辑器里面做也一样），所以 `nav apply` 只快了约三分之一；`button`、`iofield`、`popup` 的生成还走 COM。快就快在不做没必要的事。
+VBA 用不了或出错时自动退回原来的路径。写入的下限是图形编辑器自己的处理：每改一次动态对话框（建、其它值、每一行、表达式）约 48 ms，在编辑器里面做也一样。所以动态对话框多的画面最多快约 5 倍，对话框少的（I/O 域、文字、弹窗）快 10 – 25 倍。`button`、`iofield`、`popup`、`text`、`nav` 的生成和校验都在编辑器里一次完成（对 COM 路径逐个对象比对过，完全一致；原来的路径保留，出错自动退回）；`seqbutton`、`graphiclist`、figma 转换还走 COM。快就快在不做没必要的事。
 排查慢在哪里：`WINCC_CLI_PROFILE=1`；检查助手：`project vba-check`。</sub>
 
 <br>

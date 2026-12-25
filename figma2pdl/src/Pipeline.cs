@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
@@ -153,7 +153,7 @@ namespace Figma2Pdl
             if (p.DryRun) { result["dryRun"] = true; Finish(jobDir, plan, result, null, null); return result; }
 
             p.Writer.StageDir = Path.Combine(jobDir, "staged");
-            WriteResult wr = PdlWriter.Write(plan, p.Writer);
+            WriteResult wr; using (CliAnything.WinCC.Utils.Prof.Scope("figma: write the picture")) wr = PdlWriter.Write(plan, p.Writer);
             result["pdl"] = wr.PdlPath; result["objects"] = wr.Objects; result["topLevel"] = wr.TopLevel; result["groups"] = wr.Groups; result["texts"] = wr.Texts; result["images"] = wr.Images; result["svgs"] = wr.Svgs; result["shapes"] = wr.Shapes; result["reopenVerified"] = wr.ReopenVerified; result["gracsCopiesRemoved"] = wr.GraCSCopiesRemoved; result["writeSeconds"] = wr.Seconds;
             foreach (var w in wr.Warnings) plan.Warn(w);
             Compare.Result cmp = null;
@@ -166,7 +166,7 @@ namespace Figma2Pdl
                     result["winccPng"] = winccPng;
                     if (figmaPng != null)
                     {
-                        cmp = Compare.Run(figmaPng, winccPng, Path.Combine(jobDir, "diff.png"), Path.Combine(jobDir, "compare.png"));
+                        using (CliAnything.WinCC.Utils.Prof.Scope("figma capture: compare with the Figma render")) cmp = Compare.Run(figmaPng, winccPng, Path.Combine(jobDir, "diff.png"), Path.Combine(jobDir, "compare.png"));
                         result["similarity"] = cmp.Similarity; result["meanAbsDiff"] = cmp.MeanAbsDiff; result["compare"] = cmp.SideBySide;
                     }
                 }

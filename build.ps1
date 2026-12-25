@@ -40,11 +40,10 @@ foreach ($pair in @(@('HMIGenObjects.dll', 'Interop.HMIGenObjects.dll'), @('CCVB
     if (-not (Test-Path -LiteralPath $outDll)) { throw "type library export failed: $srcFile" }
   }
 }
+& (Join-Path $root 'tools\gen-vba-source.ps1')   # src\utils\vba\helper.vba -> VbaSource.cs (first: the figma2pdl DLL is built from it too)
 # figma2pdl backend (Figma -> PDL, Graphics Designer capture) lives in .\figma2pdl
 & (Join-Path $root 'figma2pdl\build.ps1') -Quiet -WinccBin $wincc
 Copy-Item -LiteralPath (Join-Path $root 'figma2pdl\bin\Figma2Pdl.dll') -Destination $bin -Force
-
-& (Join-Path $root 'tools\gen-vba-source.ps1')   # src\utils\vba\helper.vba -> VbaSource.cs
 $sources = @(Get-ChildItem -LiteralPath (Join-Path $root 'src') -Filter *.cs -Recurse | ForEach-Object { $_.FullName })
 if ($sources.Count -eq 0) { throw 'no *.cs files in src' }
 $out = Join-Path $bin 'cli-anything-wincc.exe'

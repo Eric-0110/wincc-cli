@@ -160,23 +160,12 @@ namespace Figma2Pdl
     public sealed class PdlCanvas
     {
         public readonly Document Doc;
-        readonly HashSet<string> names = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        readonly NameBook names = new NameBook();
         public PdlCanvas(WinccSession session) { Doc = session.NewDocument(); }
 
-        public string UniqueName(string wanted)
-        {
-            string baseName = SanitizeName(wanted);
-            string name = baseName; int n = 2;
-            while (names.Contains(name)) name = baseName + "_" + (n++).ToString(CultureInfo.InvariantCulture);
-            names.Add(name);
-            return name;
-        }
+        public string UniqueName(string wanted) { return names.Unique(wanted); }
 
-        public string ReserveName(string exact)
-        {
-            if (!names.Add(exact)) throw new InvalidOperationException("Duplicate fixed object name: " + exact);
-            return exact;
-        }
+        public string ReserveName(string exact) { return names.Reserve(exact); }
 
         public static string SanitizeName(string s)
         {

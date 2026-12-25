@@ -58,10 +58,23 @@ namespace CliAnything.WinCC.Utils
         /// <summary>Runs op lines (add / set / dialog / connect ...) on an open document inside the Designer. True = all done; false = see LastError (when Enabled is still true the helper works and an op failed).</summary>
         /// <summary>What the last Apply reported on the side (an op that is allowed to fail, e.g. adding a member to a group).</summary>
         public static readonly List<string> Notes = new List<string>();
+        /// <summary>Values an op reported (key -> value) in the last Apply: e.g. "removed" and "images" of rminvisible.</summary>
+        public static readonly Dictionary<string, string> Results = new Dictionary<string, string>();
+
+        /// <summary>Seconds a macro run may take at least (set from the amount of work of the op list being run; the watchdog takes the larger of this and WINCC_CLI_VBA_TIMEOUT).</summary>
+        public static volatile int TimeoutHint;
 
         public static bool Apply(Application app, string docName, List<string> ops)
         {
-            Notes.Clear();
+            Notes.Clear(); Results.Clear();
+            // a macro that is slow but healthy must not be taken for stuck: about 0.3 s per dynamic dialog (the Designer's own pace), 0.02 s per other op
+            int dialogs = ops.Count(o => o.StartsWith("dialog\t", StringComparison.Ordinal));
+            TimeoutHint = 30 + (int)(dialogs * 0.7) + ops.Count / 50;
+            try { return ApplyCore(app, docName, ops); } finally { TimeoutHint = 0; }
+        }
+
+        static bool ApplyCore(Application app, string docName, List<string> ops)
+        {
             var req = new List<string> { "op=apply", "doc=" + docName };
             req.AddRange(ops.Select(o => "@" + o));
             var lines = Run(app, req.ToArray());
@@ -70,6 +83,7 @@ namespace CliAnything.WinCC.Utils
                 {
                     string[] f = ln.Split('\t');
                     if (f[0] == "N" && f.Length >= 2) Notes.Add(Unesc(f[1]));
+                    else if (f[0] == "K" && f.Length >= 3) Results[f[1]] = f[2];
                     else if (Prof.On && f[0] == "T" && f.Length >= 4) Console.Error.WriteLine("    op " + f[1].PadRight(10) + f[2].PadLeft(6) + " x " + f[3].PadLeft(7) + " ms");
                 }
             return lines != null;
@@ -265,7 +279,7 @@ namespace CliAnything.WinCC.Utils
             readonly uint[] pids; volatile bool stop; readonly Thread thread; readonly DateTime started = DateTime.UtcNow; bool resetDone;
 
             /// <summary>How long a macro may run (WINCC_CLI_VBA_TIMEOUT seconds, default 60) before it is taken for stuck.</summary>
-            static int TimeoutSeconds { get { int s; return int.TryParse(Environment.GetEnvironmentVariable("WINCC_CLI_VBA_TIMEOUT"), out s) && s > 0 ? s : 60; } }
+            static int TimeoutSeconds { get { int s; int basis = int.TryParse(Environment.GetEnvironmentVariable("WINCC_CLI_VBA_TIMEOUT"), out s) && s > 0 ? s : 60; return Math.Max(basis, VbaHost.TimeoutHint); } }
 
             public Watchdog(uint[] pids)
             {

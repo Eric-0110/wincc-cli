@@ -9,7 +9,7 @@ namespace CliAnything.WinCC.Cli
 {
     public static class Program
     {
-        public const string Version = "1.6.0";
+        public const string Version = "1.7.0";
         public static bool DryRun;
         public static readonly Registry Registry = new Registry();
 

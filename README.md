@@ -11,7 +11,7 @@
   <img alt="WinCC" src="https://img.shields.io/badge/WinCC-V8.1%20tested-00A3A3?style=flat-square&logo=siemens&logoColor=white">
   <img alt="Windows" src="https://img.shields.io/badge/Windows-10%20%7C%2011-0078D4?style=flat-square&logo=windows&logoColor=white">
   <img alt=".NET Framework" src="https://img.shields.io/badge/.NET%20Framework-4.x-512BD4?style=flat-square&logo=dotnet&logoColor=white">
-  <img alt="version" src="https://img.shields.io/badge/version-1.6.0-0B1E2E?style=flat-square">
+  <img alt="version" src="https://img.shields.io/badge/version-1.7.0-0B1E2E?style=flat-square">
   <img alt="commands" src="https://img.shields.io/badge/commands-111-00C2B8?style=flat-square">
   <img alt="AI agents" src="https://img.shields.io/badge/AI%20agents-ready-8A63D2?style=flat-square">
   <img alt="license" src="https://img.shields.io/badge/license-MIT-2EA043?style=flat-square">
@@ -613,9 +613,13 @@ cli-anything-wincc [--json] [--dry-run] [--project <工程目录|.mcp>] <组> <�
 | 校验这 30 个 I/O 域（`iofield verify`） | 20 s | **2.9 s** |
 | 生成并校验 10 张画面的弹窗（`popup apply`） | 53 s | **19.5 s** |
 | 30 个文字转繁体（`text apply`） | 8 s | **1.0 s** |
+| Figma 转一张 318 个对象的画面（`figma convert`，用缓存，不含网络） | 33 s | **3.3 s** |
+| Figma 转一张 679 个对象、258 个组的画面 | 61 s | **7.0 s** |
+| Figma 起始画面 + 5 张内容画面（`figma framework`） | 139 s | **14 s** |
+| 生成对照图（图形编辑器导出 EMF 再和 Figma 渲染比） | 23 s | **1.3 s** |
 
 <sub>真实工程实测数据，新旧两条路径的输出逐项比对过，完全一致。读取快，是因为改在图形编辑器内部用 VBA 一次读完（以前每个对象、每个属性都是一次跨进程 COM 调用，约 0.3 – 3 ms）；
-VBA 用不了或出错时自动退回原来的路径。写入的下限是图形编辑器自己的处理：每改一次动态对话框（建、其它值、每一行、表达式）约 48 ms，在编辑器里面做也一样。所以动态对话框多的画面最多快约 5 倍，对话框少的（I/O 域、文字、弹窗）快 10 – 25 倍。`button`、`iofield`、`popup`、`text`、`nav` 的生成和校验都在编辑器里一次完成（对 COM 路径逐个对象比对过，完全一致；原来的路径保留，出错自动退回）；`seqbutton`、`graphiclist`、figma 转换还走 COM。快就快在不做没必要的事。
+VBA 用不了或出错时自动退回原来的路径。写入的下限是图形编辑器自己的处理：每改一次动态对话框（建、其它值、每一行、表达式）约 48 ms，在编辑器里面做也一样。所以动态对话框多的画面最多快约 5 倍，对话框少的（I/O 域、文字、弹窗）快 10 – 25 倍。`button`、`iofield`、`popup`、`text`、`nav`、`figma convert / framework` 的生成和校验都在编辑器里一次完成（对 COM 路径逐个对象比对过，完全一致；原来的路径保留，出错自动退回）；`seqbutton`、`graphiclist` 还走 COM。Figma 的网络请求、图片下载不在其中。快就快在不做没必要的事。
 排查慢在哪里：`WINCC_CLI_PROFILE=1`；检查助手：`project vba-check`。</sub>
 
 <br>

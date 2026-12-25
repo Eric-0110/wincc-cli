@@ -3,6 +3,7 @@
 /obj/
 /dist/
 /figma2pdl/bin/
+/figma2pdl/obj/
 *.pdb
 
 # never commit secrets or machine / project data

@@ -4,6 +4,7 @@ Private Const REQ As String = "<<REQ>>"
 Private Const RESP As String = "<<RESP>>"
 Private seen As Object
 Private notes As String
+Private results As String
 Private accT As Object, accN As Object
 
 Private Sub Acc(ByVal k As String, ByVal t0 As Double)
@@ -575,8 +576,63 @@ Private Sub DoOnTop(doc As Object, ByVal prefix As String)
   Next
   doc.Selection.DeselectAll
 End Sub
+Private Sub DoRemoveInvisible(doc As Object)
+  ' Runtime look in a throw-away copy: objects with Visible = False or Transparency 100 are deleted (members of groups are taken out of their groups first, innermost first)
+  Dim o As Object, m As Object, n As String, parent As Object, names As Collection, g As String, v As Variant, rc As Long
+  Dim removed As Long, images As Long, nm As Variant, chain As Collection, grp As Variant, vis As Boolean, tr As Long
+  Set parent = CreateObject("Scripting.Dictionary")
+  Set names = New Collection
+  For Each o In doc.HMIObjects
+    n = ToS(o.ObjectName.value)
+    If o.Type = "HMIGroup" Then
+      For Each m In o.GroupedHMIObjects
+        parent(ToS(m.ObjectName.value)) = n
+      Next
+    Else
+      vis = True
+      rc = GetProp(o, "Visible", v)
+      If rc = 0 Then
+        If VarType(v) = vbBoolean Then vis = v
+      End If
+      tr = 0
+      rc = GetProp(o, "Transparency", v)
+      If rc = 0 Then
+        On Error Resume Next
+        tr = CLng(v)
+        Err.Clear
+        On Error GoTo 0
+      End If
+      If (Not vis) Or tr >= 100 Then names.Add n
+    End If
+  Next
+  For Each nm In names
+    n = CStr(nm)
+    g = n
+    Set chain = New Collection
+    Do While parent.Exists(g)
+      g = parent(g)
+      chain.Add g
+    Loop
+    For Each grp In chain
+      On Error Resume Next
+      doc.HMIObjects.Item(CStr(grp)).GroupedHMIObjects.Remove n
+      Err.Clear
+      On Error GoTo 0
+    Next
+    On Error Resume Next
+    doc.HMIObjects.Item(n).Delete
+    If Err.Number = 0 Then removed = removed + 1
+    Err.Clear
+    On Error GoTo 0
+  Next
+  For Each o In doc.HMIObjects
+    If o.Type = "HMIGraphicObject" Then images = images + 1
+  Next
+  results = results & "removed" & vbTab & CStr(removed) & vbLf & "images" & vbTab & CStr(images) & vbLf
+End Sub
+
 Private Function ExecOp(doc As Object, f() As String) As String
-  Dim o As Object, o2 As Object, pn As Variant, v As Variant, rc As Long
+  Dim o As Object, o2 As Object, pn As Variant, v As Variant, rc As Long, k As Long
   On Error GoTo Fail
   Select Case f(0)
     Case "docprop"
@@ -592,6 +648,18 @@ Private Function ExecOp(doc As Object, f() As String) As String
       SetP o, "Top", Untg(f(4))
       SetP o, "Width", Untg(f(5))
       SetP o, "Height", Untg(f(6))
+    Case "rminvisible"
+      DoRemoveInvisible doc
+    Case "addbare"
+      Set o = doc.HMIObjects.AddHMIObject(f(2), f(1))
+    Case "group"
+      doc.Selection.DeselectAll
+      For k = 2 To UBound(f)
+        doc.HMIObjects.Item(f(k)).Selected = True
+      Next
+      Set o = doc.Selection.CreateGroup
+      o.ObjectName.value = f(1)
+      doc.Selection.DeselectAll
     Case "set"
       Set o = doc.HMIObjects.Item(f(1))
       SetP o, f(2), Untg(f(3))
@@ -683,6 +751,7 @@ Private Sub DoApply(ts As Object, doc As Object, ops As Collection)
   Set tm = CreateObject("Scripting.Dictionary")
   Set cn = CreateObject("Scripting.Dictionary")
   notes = ""
+  results = ""
   Set accT = CreateObject("Scripting.Dictionary")
   Set accN = CreateObject("Scripting.Dictionary")
   For i = 1 To ops.Count
@@ -712,6 +781,9 @@ Private Sub DoApply(ts As Object, doc As Object, ops As Collection)
   Next
   For Each k In Split(notes, vbLf)
     If Len(k) > 0 Then ts.WriteLine "N" & vbTab & Esc(CStr(k))
+  Next
+  For Each k In Split(results, vbLf)
+    If Len(k) > 0 Then ts.WriteLine "K" & vbTab & CStr(k)
   Next
   ts.WriteLine "done " & ops.Count
   ts.WriteLine "#end"

@@ -7,6 +7,7 @@ using System.Globalization;
 using System.IO;
 using System.Linq;
 using System.Runtime.InteropServices;
+using CliAnything.WinCC.Utils;
 using GRAFEXELib;
 
 namespace Figma2Pdl
@@ -29,6 +30,13 @@ namespace Figma2Pdl
         public double Seconds;
         public List<string> Warnings = new List<string>();
         public Dictionary<string, string> ObjectToFigma = new Dictionary<string, string>();
+        /// <summary>Counters and names of a dry recording (the op list that the macro then executed).</summary>
+        public void Merge(WriteResult o)
+        {
+            Objects += o.Objects; Groups += o.Groups; Texts += o.Texts; Images += o.Images; Svgs += o.Svgs; Shapes += o.Shapes; Scripts += o.Scripts; PictureWindows += o.PictureWindows;
+            Warnings.AddRange(o.Warnings);
+            foreach (var kv in o.ObjectToFigma) ObjectToFigma[kv.Key] = kv.Value;
+        }
     }
 
     public static class PdlWriter
@@ -41,6 +49,7 @@ namespace Figma2Pdl
             {
                 r.Project = s.ProjectFile; r.Designer = s.Version;
                 string dir = string.IsNullOrEmpty(opt.OutputDir) ? s.GraCS : opt.OutputDir;
+                Directory.CreateDirectory(dir);   // -OutDir that does not exist yet: SaveAs would fail with E_FAIL
                 string baseName = SafeFileName(plan.PictureName);
                 string path = Path.Combine(dir, baseName + ".Pdl");
                 if (File.Exists(path) && !opt.Overwrite) { int k = 2; while (File.Exists(path)) path = Path.Combine(dir, baseName + "_" + (k++).ToString(CultureInfo.InvariantCulture) + ".Pdl"); }
@@ -62,16 +71,46 @@ namespace Figma2Pdl
                 stageDir = string.IsNullOrEmpty(opt.StageDir) ? Path.Combine(Path.GetTempPath(), "figma2pdl_stage") : opt.StageDir;
                 Directory.CreateDirectory(stageDir);
                 foreach (string old in Directory.GetFiles(stageDir, "f2p_*")) { try { File.Delete(old); } catch (IOException) { } }
+                try   // the copies the Designer imports into GraCS are removed in every case, also when the write fails
+                {
                 var canvas = new PdlCanvas(s);
                 Document d = canvas.Doc;
                 bool saved = false;
                 try
                 {
-                    Props.Set(d, "Width", plan.Width); Props.Set(d, "Height", plan.Height);
-                    Props.Set(d, "BackColor", Rgba.FromHex(plan.Background).Ole);
-                    Props.TrySet(d, "GlobalColorScheme", false);
-                    var top = new List<HMIObject>();
-                    foreach (var item in plan.Items) { var o = Create(canvas, item, opt, r); if (o != null) top.Add(o); }
+                    bool done = false;
+                    if (VbaHost.Enabled)
+                    {
+                        // the whole picture as one list of ops, executed by one macro run inside the Designer (the calls are the ones the COM way makes, in the same order)
+                        var recorded = new WriteResult();
+                        var ops = new OpsSurface(s.GraCS);
+                        using (Prof.Scope("figma write: build the op list"))
+                        {
+                            ops.DocProp("Width", plan.Width); ops.DocProp("Height", plan.Height);
+                            ops.DocProp("BackColor", Rgba.FromHex(plan.Background).Ole);
+                            ops.TryDocProp("GlobalColorScheme", false);
+                            foreach (var item in plan.Items) Create(ops, item, opt, recorded);
+                            ops.Op("deselect");
+                            if (!string.IsNullOrEmpty(Environment.GetEnvironmentVariable("FIGMA2PDL_FAIL_MACRO"))) ops.Op("nosuchop");   // test of the fallback: an op the macro cannot run
+                        }
+                        bool ok; using (Prof.Scope("figma write: macro, " + ops.Ops.Count + " ops")) ok = VbaHost.Apply(s.App, d.Name, ops.Ops);
+                        if (ok) { r.Merge(recorded); done = true; }
+                        else
+                        {
+                            r.Warnings.Add("The in-Designer helper did not write the picture (" + (VbaHost.LastError ?? "not available") + "): written through COM, object by object");
+                            try { d.Close(); } catch (Exception) { }
+                            canvas = new PdlCanvas(s); d = canvas.Doc;
+                            stageNo = 0;
+                        }
+                    }
+                    if (!done)
+                    {
+                        Props.Set(d, "Width", plan.Width); Props.Set(d, "Height", plan.Height);
+                        Props.Set(d, "BackColor", Rgba.FromHex(plan.Background).Ole);
+                        Props.TrySet(d, "GlobalColorScheme", false);
+                        var com = new ComSurface(canvas);
+                        using (Prof.Scope("figma write: COM, object by object")) foreach (var item in plan.Items) Create(com, item, opt, r);
+                    }
                     d.Selection.DeselectAll();
                     r.TopLevel = d.HMIObjects.Count;
                     d.SaveAs(path); saved = true;
@@ -96,34 +135,33 @@ namespace Figma2Pdl
                     try { left.Close(); } catch (Exception) { }
                     if (s.FindOpenDocument(path) != null) r.Warnings.Add("The picture stayed open in the Graphics Designer after writing" + (dirty ? " with unsaved changes (close it without saving: the file on disk is the result)" : "") + ": " + path);
                 }
-                // the Designer imports every PictureName source into GraCS; the PDL embeds the data, so drop our copies
-                foreach (string n in staged)
+                }
+                finally
                 {
-                    string copy = Path.Combine(gracs, n);
-                    if (!before.Contains(n) && File.Exists(copy)) { try { File.Delete(copy); r.GraCSCopiesRemoved++; } catch (IOException) { } catch (UnauthorizedAccessException) { } }
+                    // the Designer imports every PictureName source into GraCS; the PDL embeds the data, so drop our copies
+                    foreach (string n in staged)
+                    {
+                        string copy = Path.Combine(gracs, n);
+                        if (!before.Contains(n) && File.Exists(copy)) { try { File.Delete(copy); r.GraCSCopiesRemoved++; } catch (IOException) { } catch (UnauthorizedAccessException) { } }
+                    }
                 }
             }
             r.Seconds = Math.Round(sw.Elapsed.TotalSeconds, 1);
             return r;
         }
 
-        static HMIObject Create(PdlCanvas c, PlanItem it, WriterOptions opt, WriteResult r)
+        static SObj Create(Surface c, PlanItem it, WriterOptions opt, WriteResult r)
         {
             if (it.Kind == "group")
             {
-                var members = new List<HMIObject>();
+                var members = new List<SObj>();
                 foreach (var child in it.Children) { var m = Create(c, child, opt, r); if (m != null) members.Add(m); }
                 if (members.Count < 2) return members.Count == 1 ? members[0] : null;
                 try
                 {
-                    c.Doc.Selection.DeselectAll();
-                    foreach (var m in members) m.Selected = true;
-                    HMIObject g = c.Doc.Selection.CreateGroup();
-                    string gname = c.UniqueName(it.Name);
-                    g.ObjectName.value = gname;
-                    c.Doc.Selection.DeselectAll();
+                    SObj g = c.Group(members, () => c.UniqueName(it.Name));
                     r.Groups++; r.Objects++;
-                    if (opt.StoreFigmaIds && !string.IsNullOrEmpty(it.Id)) { Props.TrySet(g, "UserData", "figma:" + it.Id); r.ObjectToFigma[gname] = it.Id; }
+                    if (opt.StoreFigmaIds && !string.IsNullOrEmpty(it.Id)) { g.TrySet("UserData", "figma:" + it.Id); r.ObjectToFigma[g.Name] = it.Id; }
                     return g;
                 }
                 catch (Exception ex) { r.Warnings.Add("Grouping '" + it.Name + "' failed: " + ex.Message); return members[members.Count - 1]; }
@@ -131,26 +169,26 @@ namespace Figma2Pdl
             int x0 = (int)Math.Round(it.X), y0 = (int)Math.Round(it.Y);
             int w = Math.Max(1, (int)Math.Round(it.X + it.W) - x0), h = Math.Max(1, (int)Math.Round(it.Y + it.H) - y0);
             string name = !string.IsNullOrEmpty(it.FixedName) ? c.ReserveName(it.FixedName) : c.UniqueName(it.Name);
-            HMIObject o;
+            SObj o;
             switch (it.Kind)
             {
                 case "rect": case "roundrect": case "ellipse":
                 {
                     o = c.Add(it.Kind == "rect" ? "HMIRectangle" : it.Kind == "roundrect" ? "HMIRoundRectangle" : "HMIEllipse", name, x0, y0, w, h);
-                    if (it.Fill != null) { Props.Set(o, "BackColor", Rgba.FromHex(it.Fill).Ole); Props.Set(o, "FillStyle", 0); }
-                    else Props.Set(o, "FillStyle", 65536);
+                    if (it.Fill != null) { o.Set("BackColor", Rgba.FromHex(it.Fill).Ole); o.Set("FillStyle", 0); }
+                    else o.Set("FillStyle", 65536);
                     if (it.Stroke != null && it.StrokeWidth > 0)
                     {
-                        Props.Set(o, "BorderColor", Rgba.FromHex(it.Stroke).Ole);
-                        Props.Set(o, "BorderWidth", Math.Max(1, (int)Math.Round(it.StrokeWidth)));
-                        Props.TrySet(o, "DrawInsideFrame", it.StrokeAlign != "CENTER");
-                        Props.TrySet(o, "BorderStyle", it.BorderStyle);
+                        o.Set("BorderColor", Rgba.FromHex(it.Stroke).Ole);
+                        o.Set("BorderWidth", Math.Max(1, (int)Math.Round(it.StrokeWidth)));
+                        o.TrySet("DrawInsideFrame", it.StrokeAlign != "CENTER");
+                        o.TrySet("BorderStyle", it.BorderStyle);
                     }
-                    else Props.Set(o, "BorderWidth", 0);
+                    else o.Set("BorderWidth", 0);
                     if (it.Kind == "roundrect")
                     {
                         int dia = (int)Math.Round(Math.Min(2 * it.Radius, Math.Min(w, h)));
-                        Props.Set(o, "CornerRadiusMode", true); Props.Set(o, "RoundCornerHeight", dia); Props.Set(o, "RoundCornerWidth", dia);
+                        o.Set("CornerRadiusMode", true); o.Set("RoundCornerHeight", dia); o.Set("RoundCornerWidth", dia);
                     }
                     Alpha(o, it.FillAlpha * it.Opacity);
                     r.Shapes++;
@@ -167,13 +205,13 @@ namespace Figma2Pdl
                         w = Math.Max(1, (int)Math.Round(it.X + it.W + pad) - x0);
                     }
                     o = c.Add("HMIStaticText", name, x0, y0, w, h);
-                    Props.Set(o, "Text", it.Text ?? "");
-                    Props.Set(o, "FontName", it.Font); Props.Set(o, "FontSize", it.FontSize);
-                    Props.Set(o, "FontBold", it.Bold); Props.Set(o, "FontItalic", it.Italic); Props.Set(o, "FontUnderline", it.Underline);
-                    Props.Set(o, "ForeColor", Rgba.FromHex(it.Color).Ole);
-                    Props.Set(o, "AlignmentLeft", it.AlignH); Props.Set(o, "AlignmentTop", it.AlignV);
-                    Props.Set(o, "FillStyle", 65536); Props.Set(o, "BorderWidth", 0);
-                    if (Math.Abs(it.Rotation) > 0.01) Props.TrySet(o, "RotationAngle", (int)Math.Round(it.Rotation));
+                    o.Set("Text", it.Text ?? "");
+                    o.Set("FontName", it.Font); o.Set("FontSize", it.FontSize);
+                    o.Set("FontBold", it.Bold); o.Set("FontItalic", it.Italic); o.Set("FontUnderline", it.Underline);
+                    o.Set("ForeColor", Rgba.FromHex(it.Color).Ole);
+                    o.Set("AlignmentLeft", it.AlignH); o.Set("AlignmentTop", it.AlignV);
+                    o.Set("FillStyle", 65536); o.Set("BorderWidth", 0);
+                    if (Math.Abs(it.Rotation) > 0.01) o.TrySet("RotationAngle", (int)Math.Round(it.Rotation));
                     Alpha(o, it.Opacity);
                     r.Texts++;
                     break;
@@ -181,10 +219,10 @@ namespace Figma2Pdl
                 case "image":
                 {
                     o = c.Add("HMIGraphicObject", name, x0, y0, w, h);
-                    Props.Set(o, "FillStyle", 65536); Props.Set(o, "BorderWidth", 0);
-                    Props.TrySet(o, "KeepAspectRatio", false);
-                    Props.Set(o, "PicReferenced", !opt.EmbedImages);
-                    Props.Set(o, "PictureName", opt.EmbedImages ? Stage(it.File) : CopyToProject(c, it.File));
+                    o.Set("FillStyle", 65536); o.Set("BorderWidth", 0);
+                    o.TrySet("KeepAspectRatio", false);
+                    o.Set("PicReferenced", !opt.EmbedImages);
+                    o.Set("PictureName", opt.EmbedImages ? Stage(it.File) : CopyToProject(c.GraCS, it.File));
                     Alpha(o, it.Opacity);
                     r.Images++;
                     break;
@@ -192,21 +230,21 @@ namespace Figma2Pdl
                 case "svg":
                 {
                     o = c.Add("HMISVGObject", name, x0, y0, w, h);
-                    Props.Set(o, "FillStyle", 65536); Props.Set(o, "BorderWidth", 0);
-                    Props.TrySet(o, "KeepAspectRatio", false);
-                    Props.Set(o, "PictureReferenced", !opt.EmbedImages);
-                    Props.Set(o, "PictureName", opt.EmbedImages ? Stage(it.File) : CopyToProject(c, it.File));
+                    o.Set("FillStyle", 65536); o.Set("BorderWidth", 0);
+                    o.TrySet("KeepAspectRatio", false);
+                    o.Set("PictureReferenced", !opt.EmbedImages);
+                    o.Set("PictureName", opt.EmbedImages ? Stage(it.File) : CopyToProject(c.GraCS, it.File));
                     Alpha(o, it.Opacity);
                     r.Svgs++;
                     break;
                 }
                 case "line":
                 {
-                    o = c.Doc.HMIObjects.AddHMIObject(name, "HMILine");
-                    Props.TrySet(o, "GlobalColorScheme", false); Props.TrySet(o, "GlobalShadow", false);
-                    Props.Set(o, "BorderColor", Rgba.FromHex(it.Stroke).Ole);
-                    Props.Set(o, "BorderWidth", Math.Max(1, (int)Math.Round(it.StrokeWidth)));
-                    Props.TrySet(o, "BorderStyle", it.BorderStyle);
+                    o = c.AddBare("HMILine", name);
+                    o.TrySet("GlobalColorScheme", false); o.TrySet("GlobalShadow", false);
+                    o.Set("BorderColor", Rgba.FromHex(it.Stroke).Ole);
+                    o.Set("BorderWidth", Math.Max(1, (int)Math.Round(it.StrokeWidth)));
+                    o.TrySet("BorderStyle", it.BorderStyle);
                     SetPoint(o, 1, it.Points[0], it.Points[1]);
                     SetPoint(o, 2, it.Points[2], it.Points[3]);
                     Alpha(o, it.FillAlpha * it.Opacity);
@@ -216,9 +254,9 @@ namespace Figma2Pdl
                 case "picwin":
                 {
                     o = c.Add("HMIPictureWindow", name, x0, y0, w, h);
-                    Props.Set(o, "PictureName", it.PictureName ?? "");
-                    Props.TrySet(o, "ScrollBars", false); Props.TrySet(o, "WindowBorder", false); Props.TrySet(o, "Caption", false);
-                    Props.TrySet(o, "AdaptPicture", false); Props.TrySet(o, "AdaptSize", false);
+                    o.Set("PictureName", it.PictureName ?? "");
+                    o.TrySet("ScrollBars", false); o.TrySet("WindowBorder", false); o.TrySet("Caption", false);
+                    o.TrySet("AdaptPicture", false); o.TrySet("AdaptSize", false);
                     r.PictureWindows++;
                     break;
                 }
@@ -226,19 +264,19 @@ namespace Figma2Pdl
                 {
                     // invisible click area: fully transparent objects stay operable in Runtime
                     o = c.Add("HMIRectangle", name, x0, y0, w, h);
-                    Props.Set(o, "BackColor", 0xFFFFFF); Props.Set(o, "FillStyle", 0); Props.Set(o, "BorderWidth", 0);
-                    Props.Set(o, "Transparency", 100);
+                    o.Set("BackColor", 0xFFFFFF); o.Set("FillStyle", 0); o.Set("BorderWidth", 0);
+                    o.Set("Transparency", 100);
                     break;
                 }
                 default:
                     r.Warnings.Add("Unknown plan item kind " + it.Kind);
                     return null;
             }
-            if (it.Hidden) Props.Set(o, "Visible", false);
-            if (!string.IsNullOrEmpty(it.DynText)) { TextDynamic(o, it.DynText); r.Scripts++; }
-            if (!string.IsNullOrEmpty(it.Script)) { ClickAction(o, it.Script); r.Scripts++; }
+            if (it.Hidden) o.Set("Visible", false);
+            if (!string.IsNullOrEmpty(it.DynText)) { o.TextDynamic(it.DynText); r.Scripts++; }
+            if (!string.IsNullOrEmpty(it.Script)) { o.ClickAction(it.Script); r.Scripts++; }
             r.Objects++;
-            if (opt.StoreFigmaIds && !string.IsNullOrEmpty(it.Id)) { Props.TrySet(o, "UserData", "figma:" + it.Id); r.ObjectToFigma[name] = it.Id; }
+            if (opt.StoreFigmaIds && !string.IsNullOrEmpty(it.Id)) { o.TrySet("UserData", "figma:" + it.Id); r.ObjectToFigma[name] = it.Id; }
             return o;
         }
 
@@ -253,48 +291,23 @@ namespace Figma2Pdl
             return target;
         }
 
-        static void ClickAction(HMIObject o, string body)
-        {
-            HMIEvent ev = null;
-            foreach (HMIEvent e in o.Events) if (e.EventName == "OnClick") { ev = e; break; }
-            if (ev == null) throw new InvalidOperationException("Object has no OnClick event: " + o.ObjectName.value);
-            var script = (IHMIScriptInfo)ev.Actions.AddAction(HMIActionCreationType.hmiActionCreationTypeVBScript);
-            script.SourceCode = body;
-            if (!script.Compiled) throw new InvalidOperationException("VBS OnClick of " + o.ObjectName.value + " does not compile:\r\n" + body);
-        }
-
-        static void TextDynamic(HMIObject o, string body)
-        {
-            HMIProperty p = Props.Find(o, "Text");
-            var script = (IHMIScriptInfo)p.CreateDynamic(HMIDynamicCreationType.hmiDynamicCreationTypeVBScript, "");
-            string proto = script.Prototype ?? "";
-            int i = proto.IndexOf("Function ", StringComparison.OrdinalIgnoreCase);
-            if (i < 0) throw new InvalidOperationException("Unexpected dynamic prototype: " + proto);
-            string fn = proto.Substring(i + 9).Split('(')[0].Trim();
-            script.SourceCode = body.Replace("$RESULT", fn);
-            script.Trigger.Type = HMITriggerType.hmiTriggerTypeStandardCycle;
-            script.Trigger.CycleType = HMICycleType.hmiCycleType_1s;
-            if (!script.Compiled) throw new InvalidOperationException("VBS Text dynamic of " + o.ObjectName.value + " does not compile:\r\n" + body);
-        }
-
-        static void SetPoint(HMIObject o, int index, double x, double y)
+        static void SetPoint(SObj o, int index, double x, double y)
         {
             int ix = (int)Math.Round(x), iy = (int)Math.Round(y);
-            Props.Set(o, "Index", index);
+            o.Set("Index", index);
             // a write equal to the current value is ignored by WinCC: nudge first
-            Props.Set(o, "ActualPointLeft", ix + 1); Props.Set(o, "ActualPointLeft", ix);
-            Props.Set(o, "ActualPointTop", iy + 1); Props.Set(o, "ActualPointTop", iy);
+            o.Set("ActualPointLeft", ix + 1); o.Set("ActualPointLeft", ix);
+            o.Set("ActualPointTop", iy + 1); o.Set("ActualPointTop", iy);
         }
 
-        static void Alpha(HMIObject o, double alpha)
+        static void Alpha(SObj o, double alpha)
         {
             int t = (int)Math.Round((1 - Math.Max(0, Math.Min(1, alpha))) * 100);
-            if (t > 0) Props.TrySet(o, "Transparency", t);
+            if (t > 0) o.TrySet("Transparency", t);
         }
 
-        static string CopyToProject(PdlCanvas c, string file)
+        static string CopyToProject(string gracs, string file)
         {
-            string gracs = c.Doc.Application.ApplicationDataPath;
             string sub = Path.Combine("Figma", Path.GetFileName(Path.GetDirectoryName(Path.GetDirectoryName(file))) ?? "assets");
             string dir = Path.Combine(gracs, sub); Directory.CreateDirectory(dir);
             string target = Path.Combine(dir, Path.GetFileName(file));
@@ -347,19 +360,33 @@ namespace Figma2Pdl
             {
                 using (var s = new WinccSession(null, true))
                 {
-                    Document d = s.App.Documents.Open(tmp, HMIOpenDocumentType.hmiOpenDocumentTypeVisible);   // document type only: the Designer stays hidden
+                    Document d; using (Prof.Scope("figma capture: open the copy")) d = s.App.Documents.Open(tmp, HMIOpenDocumentType.hmiOpenDocumentTypeVisible);   // document type only: the Designer stays hidden
                     try
                     {
                         try { back = Convert.ToInt32(Props.Get(d, "BackColor"), CultureInfo.InvariantCulture); } catch (Exception) { }
-                        removed = RemoveInvisible(d);
-                        foreach (HMIObject ho in d.HMIObjects) if (ho.Type == "HMIGraphicObject") images++;
+                        using (Prof.Scope("figma capture: remove invisible objects"))
+                        {
+                            // in the Designer in one run (object by object through COM when the helper is not available)
+                            if (VbaHost.Enabled && VbaHost.Apply(s.App, d.Name, new List<string> { "rminvisible" }) && VbaHost.Results.ContainsKey("removed"))
+                            {
+                                removed = int.Parse(VbaHost.Results["removed"], CultureInfo.InvariantCulture);
+                                images = int.Parse(VbaHost.Results["images"], CultureInfo.InvariantCulture);
+                            }
+                            else
+                            {
+                                removed = RemoveInvisible(d);
+                                foreach (HMIObject ho in d.HMIObjects) if (ho.Type == "HMIGraphicObject") images++;
+                            }
+                        }
+                        // the macro run made the helper picture the active document: the export belongs to the active one
+                        try { foreach (HMIView v in d.Views) { v.Activate(); break; } } catch (Exception) { }
                         d.Selection.DeselectAll();
-                        d.Export(HMIImportExportType.hmiImportExportTypeEMF, emf);
+                        using (Prof.Scope("figma capture: EMF export")) d.Export(HMIImportExportType.hmiImportExportTypeEMF, emf);
                     }
                     finally { try { d.Close(); } catch (Exception) { } }
                 }
                 if (!File.Exists(emf)) throw new InvalidOperationException("the Graphics Designer wrote no EMF: " + emf);
-                EmfTrace.RenderPng(emf, pngOut, width, height, Color.FromArgb(back & 0xFF, (back >> 8) & 0xFF, (back >> 16) & 0xFF));
+                using (Prof.Scope("figma capture: render the EMF")) EmfTrace.RenderPng(emf, pngOut, width, height, Color.FromArgb(back & 0xFF, (back >> 8) & 0xFF, (back >> 16) & 0xFF));
                 return "EMF export (Graphics Designer COM, no window; " + removed + " hidden / fully transparent object(s) left out" + (images > 0 ? "; " + images + " embedded image(s): the EMF export drops their transparency (black behind icons), use the Runtime or --window for exact pixels" : "") + ")";
             }
             finally

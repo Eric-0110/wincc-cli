@@ -1,4 +1,4 @@
-﻿# Figma → WinCC V8.1 PDL 转换器（figma2pdl）
+# Figma → WinCC V8.1 PDL 转换器（figma2pdl）
 
 把 Figma 中的一个 Frame 直接生成为 WinCC V8.1 经典版 Graphics Designer 的 **原生 .Pdl 画面**：文字、矩形、圆角矩形、椭圆、线条保持为原生对象（可继续在 Graphics Designer 中编辑、动态化），WinCC 无法原生表达的内容（矢量图标、图片、渐变、阴影等）以内嵌 PNG/SVG 对象补齐。PDL 自包含，不依赖外部图片文件。
 
@@ -35,6 +35,10 @@ cd <wincc-cli>\figma2pdl
 | `-Outside <#RRGGBB>` | 根节点是圆角面板（弹窗）时：画面背景用面板外面露出的颜色，面板本身画成抗锯齿圆角形状 |
 | `-Fixture` / `-FixtureRenders` / `-FixtureReference` | 用本地的节点 JSON 和渲染图代替 Figma 接口（`cli-anything-wincc\tools\figma-popups.ps1` 用它绕开 nodes 接口限流） |
 | `-ContentOnly` / `-Pages a,b` | 与 `-Framework` 一起用：只生成（指定页面的）内容画面，不改主框架 |
+
+## 速度（12-25）
+
+写 WinCC 画面不再一个对象一个对象地调 COM：整张画面先记成一份操作清单（`add / set / group / cyclic / vbs` ……），由图形编辑器里的一个 VBA 宏一次执行，再从这里保存、重新打开核对。318 个对象 33 s → 3.3 s，679 个对象 61 s → 7 s，对照图里“去掉不可见对象”的 23 s → 0.3 s（网络请求和图片下载不在其中）。结果和原来的路径逐个对象比对过，完全一致；宏用不了或某个操作失败时自动退回原来的 COM 写法（报告里有一条警告）。`WINCC_CLI_NO_VBA=1` 强制走 COM，`WINCC_CLI_PROFILE=1` 打印每一步耗时。本目录必须在 wincc-cli 仓库里编译：`build.ps1` 会把 `..\src\utils\` 里的宏宿主一起编进 `Figma2Pdl.dll`。
 
 ## 输出（`work\<fileKey>_<nodeId>\`）
 - `.Pdl` 写入工程 `GraCS`（或 `-OutDir`），保存后自动重开核对对象数。

@@ -1,4 +1,4 @@
-﻿<#
+<#
 .SYNOPSIS
   Figma frame -> native WinCC V8.1 Graphics Designer picture (.Pdl).
 .EXAMPLE
@@ -48,6 +48,7 @@ if ([IntPtr]::Size -ne 4 -or [Threading.Thread]::CurrentThread.ApartmentState -n
     if ($v -is [System.Management.Automation.SwitchParameter]) { if ($v.IsPresent) { $argv += "-$k" } }
     else { $argv += "-$k"; $argv += [string]$v }
   }
+  $ErrorActionPreference = 'Continue'   # the 32-bit child may write notes / profile lines to stderr: not an error of this relay
   & $host32 @argv
   exit $LASTEXITCODE
 }
@@ -137,6 +138,7 @@ try {
 } catch {
   $e = $_.Exception; while ($e.InnerException) { $e = $e.InnerException }
   Write-Host ('FAILED: ' + $e.Message) -ForegroundColor Red
+  if ($env:WINCC_CLI_TRACE) { Write-Host $e.ToString() }
   exit 1
 }
 
@@ -152,4 +154,5 @@ if ($r.ContainsKey('pdl')) { Write-Host ('PDL     : ' + $r['pdl']); Write-Host (
 if ($r.ContainsKey('similarity')) { Write-Host ('Visual  : ' + $r['similarity'] + ' % pixels match the Figma render (mean diff ' + $r['meanAbsDiff'] + ')') }
 if ($r.ContainsKey('compare')) { Write-Host ('Compare : ' + $r['compare']) }
 Write-Host ('Report  : ' + (Join-Path $r['job'] 'report.md'))
+if ($env:WINCC_CLI_PROFILE) { [Figma2Pdl.Profile]::Report() }
 $w = $r['warnings']; if ($w -and $w.Count) { Write-Host ('Warnings: ' + $w.Count); $w | Select-Object -First 15 | ForEach-Object { Write-Host ('  - ' + $_) } }
